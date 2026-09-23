@@ -26,7 +26,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenCart, onNavigateToSettings
 
   return (
     <>
-      <header className="sticky top-0 z-30 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 px-3 py-2 sm:px-4">
+      <header className="sticky top-0 z-30 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 px-3 py-2 sm:px-4 pt-[calc(env(safe-area-inset-top,0px)+0.5rem)]">
         <div className="flex items-center justify-between gap-2 max-w-7xl mx-auto relative">
           
           {/* Left: User Profile (Click navigates directly to Settings) */}
