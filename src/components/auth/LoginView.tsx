@@ -63,7 +63,7 @@ export const LoginView: React.FC = () => {
         <div className="space-y-3">
           <div className="relative w-24 h-24 mx-auto">
             <img
-              src="/brand-logo.png"
+              src={`${import.meta.env.BASE_URL}brand-logo.png`}
               alt="KUVO Logo"
               className="w-24 h-24 rounded-3xl shadow-2xl shadow-kuvo-blue/50 border border-kuvo-cream/30 object-cover bg-kuvo-blue"
             />

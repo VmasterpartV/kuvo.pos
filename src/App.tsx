@@ -28,7 +28,7 @@ const MainApp: React.FC = () => {
       <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col items-center justify-center gap-4 animate-in fade-in duration-200">
         <div className="relative">
           <img
-            src="/brand-logo.png"
+            src={`${import.meta.env.BASE_URL}brand-logo.png`}
             alt="KUVO"
             className="w-20 h-20 rounded-3xl shadow-2xl shadow-kuvo-blue/50 border border-kuvo-cream/20 object-cover"
           />

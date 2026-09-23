@@ -162,7 +162,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
           <div className="text-center pb-2 border-b border-dashed border-slate-300">
             <div className="flex items-center justify-center gap-2 mb-1">
               <img
-                src="/brand-logo.png"
+                src={`${import.meta.env.BASE_URL}brand-logo.png`}
                 alt="KUVO"
                 className="w-8 h-8 rounded-lg object-cover shadow-sm bg-kuvo-blue"
               />

@@ -60,7 +60,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenCart, onNavigateToSettings
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
             <div className="flex items-center gap-1.5 pointer-events-auto">
               <img
-                src="/brand-logo.png"
+                src={`${import.meta.env.BASE_URL}brand-logo.png`}
                 alt="Kuvo"
                 className="w-7 h-7 rounded-lg object-cover shadow-sm bg-kuvo-blue border border-kuvo-cream/20"
               />

@@ -33,7 +33,7 @@ export const SettingsView: React.FC = () => {
       {/* Brand Header */}
       <div className="flex items-center gap-3.5 p-4 bg-slate-850 border border-slate-800 rounded-3xl shadow-sm">
         <img
-          src="/brand-logo.png"
+          src={`${import.meta.env.BASE_URL}brand-logo.png`}
           alt="KUVO Logo"
           className="w-12 h-12 rounded-2xl object-cover bg-kuvo-blue border border-kuvo-cream/25 shadow-md shadow-kuvo-blue/30"
         />

@@ -22,7 +22,7 @@ export const UnauthorizedView: React.FC = () => {
         <div className="space-y-3">
           <div className="relative w-24 h-24 mx-auto">
             <img
-              src="/brand-logo.png"
+              src={`${import.meta.env.BASE_URL}brand-logo.png`}
               alt="KUVO Logo"
               className="w-24 h-24 rounded-3xl shadow-2xl shadow-rose-950/40 border border-rose-500/30 object-cover bg-kuvo-blue grayscale-20"
             />
