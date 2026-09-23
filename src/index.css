@@ -1,0 +1,48 @@
+@import "tailwindcss";
+
+@theme {
+  --color-kuvo-blue: #003B65;
+  --color-kuvo-blue-light: #005088;
+  --color-kuvo-blue-dark: #002642;
+  --color-kuvo-cream: #FEFADF;
+  --color-kuvo-cream-dark: #f2ecc8;
+  --color-kuvo-cream-muted: #ded8b2;
+  
+  --color-slate-700: #25527e;
+  --color-slate-750: #1d4367;
+  --color-slate-755: #163653;
+  --color-slate-800: #112940;
+  --color-slate-850: #0c2033;
+  --color-slate-900: #071726;
+}
+
+@layer base {
+  /* Prevent pull-to-refresh on mobile browsers for app-like feeling */
+  html, body {
+    overscroll-behavior-y: none;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  input, textarea {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+}
+
+/* Custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.2);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.4);
+}

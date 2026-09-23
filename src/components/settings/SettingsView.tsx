@@ -1,0 +1,168 @@
+import React, { useState } from 'react';
+import { usePOS } from '../../context/POSContext';
+import { UserManagerModal } from './UserManagerModal';
+import {
+  Cloud,
+  Wifi,
+  WifiOff,
+  User as UserIcon,
+  LogOut,
+  Users,
+  Crown,
+  Shield,
+} from 'lucide-react';
+
+export const SettingsView: React.FC = () => {
+  const {
+    sellerName,
+    sellerEmail,
+    sellerPhoto,
+    logout,
+    syncStatus,
+    isOnline,
+    authorizedUsers,
+    onlineUsersCount,
+    isSuperAdmin,
+    isAdmin,
+  } = usePOS();
+
+  const [isUserManagerOpen, setIsUserManagerOpen] = useState(false);
+
+  return (
+    <div className="flex flex-col h-full pb-28 max-w-3xl mx-auto w-full px-3 py-3 space-y-4">
+      {/* Brand Header */}
+      <div className="flex items-center gap-3.5 p-4 bg-slate-850 border border-slate-800 rounded-3xl shadow-sm">
+        <img
+          src="/brand-logo.png"
+          alt="KUVO Logo"
+          className="w-12 h-12 rounded-2xl object-cover bg-kuvo-blue border border-kuvo-cream/25 shadow-md shadow-kuvo-blue/30"
+        />
+        <div>
+          <h2 className="font-black text-xl text-white tracking-wide">
+            KUVO
+          </h2>
+          <p className="text-xs text-slate-400">Sistema multi-dispositivo y offline</p>
+        </div>
+      </div>
+
+      {/* 1. Authenticated User Profile */}
+      <div className="bg-slate-850 border border-slate-800 rounded-3xl p-4 sm:p-5 space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            {sellerPhoto ? (
+              <img
+                src={sellerPhoto}
+                alt={sellerName}
+                className="w-12 h-12 rounded-2xl border-2 border-emerald-500/50 object-cover shadow bg-slate-800"
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none';
+                }}
+              />
+            ) : (
+              <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+                <UserIcon className="w-6 h-6" />
+              </div>
+            )}
+            <div>
+              <h3 className="font-bold text-base text-white">{sellerName}</h3>
+              {sellerEmail && <p className="text-xs text-slate-400">{sellerEmail}</p>}
+              {isSuperAdmin ? (
+                <span className="text-[10px] text-amber-300 font-bold bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 rounded-full inline-flex items-center gap-1 mt-1">
+                  <Crown className="w-3 h-3 text-amber-400" />
+                  Super Admin (Dueño)
+                </span>
+              ) : isAdmin ? (
+                <span className="text-[10px] text-violet-300 font-bold bg-violet-500/15 border border-violet-500/30 px-2 py-0.5 rounded-full inline-flex items-center gap-1 mt-1">
+                  <Shield className="w-3 h-3 text-violet-400" />
+                  Administrador
+                </span>
+              ) : (
+                <span className="text-[10px] text-emerald-400 font-semibold bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full inline-block mt-1">
+                  Vendedor
+                </span>
+              )}
+            </div>
+          </div>
+
+          <button
+            onClick={logout}
+            className="flex items-center gap-1.5 px-3 py-2 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 font-bold text-xs rounded-xl border border-rose-500/30 transition-colors"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>Cerrar Sesión</span>
+          </button>
+        </div>
+
+        <p className="text-[11px] text-slate-400 pt-1 border-t border-slate-800">
+          Todas las ventas que realices en este celular quedarán registradas a nombre de <strong className="text-white">{sellerName}</strong>.
+        </p>
+      </div>
+
+      {/* 2. Admin User Management */}
+      {(isSuperAdmin || isAdmin) && (
+        <div className="bg-slate-850 border border-slate-800 rounded-3xl p-4 sm:p-5 flex items-center justify-between shadow-xs">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-kuvo-cream/15 border border-kuvo-cream/25 flex items-center justify-center text-kuvo-cream">
+              <Users className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="font-bold text-sm text-white">Usuarios y Accesos</h3>
+              <p className="text-[11px] text-slate-400">
+                {authorizedUsers.length} {authorizedUsers.length === 1 ? 'cuenta' : 'cuentas'} •{' '}
+                <span className={onlineUsersCount > 0 ? 'text-emerald-400 font-semibold' : 'text-slate-400'}>
+                  {onlineUsersCount} en línea
+                </span>
+              </p>
+            </div>
+          </div>
+
+          <button
+            onClick={() => setIsUserManagerOpen(true)}
+            className="px-3.5 py-2 bg-kuvo-cream hover:bg-white text-kuvo-blue font-bold text-xs rounded-xl shadow-sm transition-all active:scale-95"
+          >
+            Gestionar Accesos
+          </button>
+        </div>
+      )}
+
+      {/* 3. Conexión nube */}
+      <div className="bg-slate-850 border border-slate-800 rounded-3xl p-4 sm:p-5 flex items-center justify-between shadow-xs">
+        <div className="flex items-center gap-2.5">
+          <div className="w-9 h-9 rounded-2xl bg-kuvo-blue/30 border border-kuvo-cream/20 flex items-center justify-center text-kuvo-cream">
+            <Cloud className="w-5 h-5" />
+          </div>
+          <div>
+            <h3 className="font-bold text-sm text-white">Conexión nube</h3>
+            <p className="text-[11px] text-slate-400">Sincronización con el servidor</p>
+          </div>
+        </div>
+
+        <div
+          className={`px-3 py-1.5 rounded-full text-xs font-bold border flex items-center gap-1.5 ${
+            syncStatus === 'online' && isOnline
+              ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+              : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+          }`}
+        >
+          {syncStatus === 'online' && isOnline ? (
+            <>
+              <Wifi className="w-3.5 h-3.5" />
+              <span>En línea</span>
+            </>
+          ) : (
+            <>
+              <WifiOff className="w-3.5 h-3.5" />
+              <span>Desconectado</span>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* User Manager Modal */}
+      <UserManagerModal
+        isOpen={isUserManagerOpen}
+        onClose={() => setIsUserManagerOpen(false)}
+      />
+    </div>
+  );
+};
