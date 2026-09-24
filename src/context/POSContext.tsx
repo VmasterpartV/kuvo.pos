@@ -586,8 +586,7 @@ export const POSProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         ? Math.max(0, cartSubtotal - customAgreedTotal)
         : cartDiscountAmount;
 
-    const folioNum = sales.length + 1;
-    const folio = `#T-${folioNum.toString().padStart(4, '0')}`;
+    const folio = await dataManager.allocateNextFolio();
     const change = paymentMethod === 'cash' ? Math.max(0, amountPaid - finalTotal) : 0;
 
     const newSale: Sale = {
@@ -675,7 +674,7 @@ export const POSProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       await dataManager.saveAuthorizedUser({
         ...user,
         role,
-        isPermanent: user.isPermanent || role === 'superadmin',
+        isPermanent: role === 'superadmin',
       });
     }
   };

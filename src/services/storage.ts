@@ -8,6 +8,8 @@ import {
   onSnapshot,
   writeBatch,
   increment,
+  getDocs,
+  runTransaction,
   type Unsubscribe,
 } from 'firebase/firestore';
 
@@ -580,6 +582,42 @@ export class DataManager {
           });
         }
 
+        // Deduplicate any repeated folios (e.g. concurrent sales that both received #T-0001)
+        sales.sort((a, b) => a.createdAt - b.createdAt);
+        const seenFolios = new Set<string>();
+        let maxFolioNumber = 0;
+        for (const s of sales) {
+          const match = s.folio.match(/(\d+)(?!.*\d)/);
+          if (match) {
+            const num = parseInt(match[1], 10);
+            if (!isNaN(num) && num > maxFolioNumber) {
+              maxFolioNumber = num;
+            }
+          }
+        }
+
+        const salesToUpdateInDb: Sale[] = [];
+        for (const s of sales) {
+          if (seenFolios.has(s.folio)) {
+            maxFolioNumber += 1;
+            s.folio = `#T-${maxFolioNumber.toString().padStart(4, '0')}`;
+            salesToUpdateInDb.push(s);
+          }
+          seenFolios.add(s.folio);
+        }
+
+        if (salesToUpdateInDb.length > 0) {
+          this.runCloudWrite(async () => {
+            const batch = writeBatch(db);
+            for (const s of salesToUpdateInDb) {
+              batch.update(doc(db, 'sales', s.id), { folio: s.folio });
+            }
+            const counterRef = doc(db, 'metadata', 'counters');
+            batch.set(counterRef, { lastFolioNumber: maxFolioNumber, updatedAt: Date.now() }, { merge: true });
+            await batch.commit();
+          });
+        }
+
         sales.sort((a, b) => b.createdAt - a.createdAt);
         setLocalData(LOCAL_SALES_KEY, sales);
         this.notifySales(sales);
@@ -933,6 +971,46 @@ export class DataManager {
     }
   }
 
+  // Allocate next unique Folio for sales (atomic in Firestore, fallback to local max)
+  public async allocateNextFolio(): Promise<string> {
+    const db = getFirebaseFirestore();
+    const localSales = getLocalData<Sale[]>(LOCAL_SALES_KEY, []);
+    let maxKnown = 0;
+    for (const s of localSales) {
+      const match = s.folio.match(/(\d+)(?!.*\d)/);
+      if (match) {
+        const num = parseInt(match[1], 10);
+        if (!isNaN(num) && num > maxKnown) {
+          maxKnown = num;
+        }
+      }
+    }
+
+    if (db) {
+      try {
+        const counterRef = doc(db, 'metadata', 'counters');
+        const nextNum = await runTransaction(db, async (tx) => {
+          const snap = await tx.get(counterRef);
+          let current = 0;
+          if (snap.exists()) {
+            const data = snap.data();
+            current = typeof data.lastFolioNumber === 'number' ? data.lastFolioNumber : 0;
+          }
+          current = Math.max(current, maxKnown);
+          const next = current + 1;
+          tx.set(counterRef, { lastFolioNumber: next, updatedAt: Date.now() }, { merge: true });
+          return next;
+        });
+        return `#T-${nextNum.toString().padStart(4, '0')}`;
+      } catch (e) {
+        console.warn('Folio atomic transaction failed, using local max fallback:', e);
+      }
+    }
+
+    const next = maxKnown + 1;
+    return `#T-${next.toString().padStart(4, '0')}`;
+  }
+
   // Record a Sale
   public async recordSale(sale: Sale): Promise<void> {
     const db = getFirebaseFirestore();
@@ -1077,10 +1155,6 @@ export class DataManager {
     const local = getLocalData<AuthorizedUser[]>(LOCAL_AUTHORIZED_USERS_KEY, []);
     const idx = local.findIndex((u) => u.email.toLowerCase() === sanitizedEmail);
     if (idx >= 0) {
-      if (local[idx].isPermanent || local[idx].role === 'superadmin') {
-        userToSave.role = 'superadmin';
-        userToSave.isPermanent = true;
-      }
       local[idx] = userToSave;
     } else {
       local.push(userToSave);
@@ -1094,7 +1168,7 @@ export class DataManager {
     }
   }
 
-  // Delete an Authorized User (immune to superadmin deletion)
+  // Delete an Authorized User (immune to superadmin deletion only if last remaining)
   public async deleteAuthorizedUser(email: string): Promise<boolean> {
     const db = getFirebaseFirestore();
     const sanitizedEmail = email.toLowerCase().trim();
@@ -1102,9 +1176,10 @@ export class DataManager {
     const local = getLocalData<AuthorizedUser[]>(LOCAL_AUTHORIZED_USERS_KEY, []);
     const targetUser = local.find((u) => u.email.toLowerCase() === sanitizedEmail);
 
-    // IMMUNITY: Cannot delete superadmin or permanent user
-    if (targetUser?.isPermanent || targetUser?.role === 'superadmin') {
-      console.warn('Cannot delete superadmin:', sanitizedEmail);
+    // Protection: Ensure at least one superadmin remains in the system
+    const activeSuperAdmins = local.filter((u) => u.role === 'superadmin' && u.status === 'active');
+    if (targetUser?.role === 'superadmin' && activeSuperAdmins.length <= 1) {
+      console.warn('Cannot delete the last remaining superadmin:', sanitizedEmail);
       return false;
     }
 
@@ -1126,6 +1201,16 @@ export class DataManager {
     const db = getFirebaseFirestore();
     if (!db) {
       console.warn('Cannot bootstrap superadmin: Firestore not configured.');
+      return null;
+    }
+
+    try {
+      const snap = await getDocs(collection(db, 'authorized_users'));
+      if (!snap.empty) {
+        return null;
+      }
+    } catch (e) {
+      console.warn('Error checking authorized_users in Firestore before bootstrap:', e);
       return null;
     }
 
