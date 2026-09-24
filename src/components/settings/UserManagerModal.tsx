@@ -10,6 +10,7 @@ import {
   Trash2,
   CheckCircle2,
   Lock,
+  ArrowUpDown,
   Search,
 } from 'lucide-react';
 
@@ -89,14 +90,13 @@ export const UserManagerModal: React.FC<UserManagerModalProps> = ({
   };
 
   const handleDeleteUser = async (user: AuthorizedUser) => {
-    if (user.email.toLowerCase() === sellerEmail.toLowerCase()) {
-      alert('No puedes eliminar tu propia cuenta activa.');
+    if (user.role === 'superadmin' || user.isPermanent) {
+      alert('El Superadmin es el dueño del sistema y no puede ser eliminado.');
       return;
     }
 
-    const superAdmins = authorizedUsers.filter((u) => u.role === 'superadmin' && u.status === 'active');
-    if (user.role === 'superadmin' && superAdmins.length <= 1) {
-      alert('No puedes eliminar al único Superadmin del negocio.');
+    if (user.email.toLowerCase() === sellerEmail.toLowerCase()) {
+      alert('No puedes eliminar tu propia cuenta activa.');
       return;
     }
 
@@ -105,9 +105,9 @@ export const UserManagerModal: React.FC<UserManagerModalProps> = ({
     }
   };
 
-  const handleChangeRole = async (user: AuthorizedUser, newRole: UserRole) => {
-    if (user.email.toLowerCase() === sellerEmail.toLowerCase()) {
-      alert('No puedes cambiar tu propio rol desde aquí.');
+  const handleToggleRole = async (user: AuthorizedUser) => {
+    if (user.role === 'superadmin' || user.isPermanent) {
+      alert('El rol de Superadmin es permanente.');
       return;
     }
 
@@ -116,18 +116,15 @@ export const UserManagerModal: React.FC<UserManagerModalProps> = ({
       return;
     }
 
-    if (!isSuperAdmin && newRole === 'superadmin') {
-      alert('Solo un Superadmin puede asignar el rol de Superadmin.');
-      return;
-    }
+    const newRole: UserRole = user.role === 'admin' ? 'seller' : 'admin';
+    const confirmText =
+      newRole === 'admin'
+        ? `¿Ascender a ${user.email} como Administrador? Podrá gestionar usuarios y ventas.`
+        : `¿Cambiar a ${user.email} a rol de Vendedor? Ya no podrá gestionar usuarios.`;
 
-    const superAdmins = authorizedUsers.filter((u) => u.role === 'superadmin' && u.status === 'active');
-    if (user.role === 'superadmin' && newRole !== 'superadmin' && superAdmins.length <= 1) {
-      alert('Debe haber al menos un Superadmin en el sistema.');
-      return;
+    if (confirm(confirmText)) {
+      await updateUserRole(user.email, newRole);
     }
-
-    await updateUserRole(user.email, newRole);
   };
 
   const filteredUsers = authorizedUsers.filter((u) => {
@@ -387,34 +384,32 @@ export const UserManagerModal: React.FC<UserManagerModalProps> = ({
                     </div>
 
                     {/* Actions */}
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {isMe ? (
+                    <div className="flex items-center gap-1 shrink-0">
+                      {isSuper ? (
                         <div
-                          className="flex items-center gap-1 px-2.5 py-1 rounded-xl text-slate-400 bg-slate-800/80 border border-slate-750 text-[11px] font-semibold"
-                          title="Tu cuenta activa"
+                          className="p-1.5 rounded-lg text-amber-400/80 bg-amber-500/10 border border-amber-500/20"
+                          title="Dueño del sistema (Inmune)"
                         >
-                          <Lock className="w-3 h-3 text-slate-400" />
-                          <span>Tu cuenta</span>
+                          <Lock className="w-3.5 h-3.5" />
                         </div>
                       ) : (
                         <>
-                          {(isSuperAdmin || isAdmin) && (
-                            <select
-                              value={u.role}
-                              onChange={(e) => handleChangeRole(u, e.target.value as UserRole)}
-                              className="bg-slate-800 hover:bg-slate-750 border border-slate-700 text-xs font-semibold rounded-xl px-2 py-1 text-slate-200 focus:outline-none focus:border-kuvo-cream cursor-pointer transition-colors shadow-xs"
-                              title="Cambiar rol"
+                          {/* Toggle role */}
+                          {(isSuperAdmin || isAdmin) && !isMe && (
+                            <button
+                              onClick={() => handleToggleRole(u)}
+                              className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+                              title={isAdm ? 'Cambiar a Vendedor' : 'Ascender a Admin'}
                             >
-                              {isSuperAdmin && <option value="superadmin">👑 Super Admin</option>}
-                              <option value="admin">🛡️ Admin</option>
-                              <option value="seller">👤 Vendedor</option>
-                            </select>
+                              <ArrowUpDown className="w-3.5 h-3.5" />
+                            </button>
                           )}
 
-                          {(isSuperAdmin || isAdmin) && (
+                          {/* Delete user (Admins and Superadmin can delete sellers or other admins) */}
+                          {(isSuperAdmin || isAdmin) && !isMe && (
                             <button
                               onClick={() => handleDeleteUser(u)}
-                              className="p-1.5 rounded-xl text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                              className="p-2 rounded-xl text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 transition-colors"
                               title="Revocar acceso"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
