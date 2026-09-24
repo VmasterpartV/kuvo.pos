@@ -26,11 +26,6 @@ const ACTIVE_LOCATION_KEY = 'pos_active_location_id';
 const CATALOG_VERSION_KEY = 'pos_catalog_version';
 const CURRENT_VERSION = 'v6_multicategory';
 
-const DELETED_PRODUCTS_KEY = 'pos_deleted_products_set';
-const DELETED_CATEGORIES_KEY = 'pos_deleted_categories_set';
-const DELETED_LOCATIONS_KEY = 'pos_deleted_locations_set';
-const DELETED_PROMOTIONS_KEY = 'pos_deleted_promotions_set';
-
 // ----------------- Device Management -----------------
 export function getDeviceId(): string {
   let id = localStorage.getItem(DEVICE_ID_KEY);
@@ -349,35 +344,13 @@ export class DataManager {
     const colRef = collection(db, 'locations');
     const unsub = onSnapshot(
       colRef,
-      async (snapshot) => {
+      (snapshot) => {
         this.notifyFirestoreError(null);
         this.pulseSync();
         const firestoreLocations: Location[] = [];
-        const firestoreIds = new Set<string>();
         snapshot.forEach((docSnap) => {
-          const loc = docSnap.data() as Location;
-          firestoreLocations.push(loc);
-          firestoreIds.add(loc.id);
+          firestoreLocations.push(docSnap.data() as Location);
         });
-
-        const currentLocal = getLocalData<Location[]>(LOCAL_LOCATIONS_KEY, []);
-        const deletedIds = new Set(getLocalData<string[]>(DELETED_LOCATIONS_KEY, []));
-
-        // Sync local locations not yet in Firestore and not deleted
-        const unsynced = currentLocal.filter((l) => !firestoreIds.has(l.id) && !deletedIds.has(l.id));
-        if (unsynced.length > 0) {
-          for (const l of unsynced) {
-            firestoreLocations.push(l);
-            firestoreIds.add(l.id);
-          }
-          const batch = writeBatch(db);
-          for (const l of unsynced) {
-            batch.set(doc(db, 'locations', l.id), cleanFirestoreData(l));
-          }
-          batch.commit().catch((e) => {
-            console.error('Error syncing locations to Firestore:', e);
-          });
-        }
 
         setLocalData(LOCAL_LOCATIONS_KEY, firestoreLocations);
         this.notifyLocations(firestoreLocations);
@@ -412,53 +385,13 @@ export class DataManager {
     const colRef = collection(db, 'products');
     const unsub = onSnapshot(
       colRef,
-      async (snapshot) => {
+      (snapshot) => {
         this.notifyFirestoreError(null);
         this.pulseSync();
         const firestoreProducts: Product[] = [];
-        const firestoreIds = new Set<string>();
-        const priceUpdates: Product[] = [];
-
         snapshot.forEach((docSnap) => {
-          const p = docSnap.data() as Product;
-          const isLlavero = p.categoryId === 'cat_llaveros' || p.name.toLowerCase().includes('llavero');
-          if (isLlavero && p.price === 50) {
-            p.price = 40;
-            p.updatedAt = Date.now();
-            priceUpdates.push(p);
-          }
-          firestoreProducts.push(p);
-          firestoreIds.add(p.id);
+          firestoreProducts.push(docSnap.data() as Product);
         });
-
-        if (priceUpdates.length > 0) {
-          const batch = writeBatch(db);
-          for (const p of priceUpdates) {
-            batch.update(doc(db, 'products', p.id), { price: 40, updatedAt: Date.now() });
-          }
-          batch.commit().catch((e) => {
-            console.error('Error updating llaveros prices in Firestore:', e);
-          });
-        }
-
-        const currentLocal = getLocalData<Product[]>(LOCAL_PRODUCTS_KEY, []);
-        const deletedIds = new Set(getLocalData<string[]>(DELETED_PRODUCTS_KEY, []));
-
-        // Sync local products not yet in Firestore and not deleted
-        const unsynced = currentLocal.filter((p) => !firestoreIds.has(p.id) && !deletedIds.has(p.id));
-        if (unsynced.length > 0) {
-          for (const p of unsynced) {
-            firestoreProducts.push(p);
-            firestoreIds.add(p.id);
-          }
-          const batch = writeBatch(db);
-          for (const p of unsynced) {
-            batch.set(doc(db, 'products', p.id), cleanFirestoreData(p));
-          }
-          batch.commit().catch((e) => {
-            console.error('Error syncing products to Firestore:', e);
-          });
-        }
 
         firestoreProducts.sort((a, b) => a.name.localeCompare(b.name));
         setLocalData(LOCAL_PRODUCTS_KEY, firestoreProducts);
@@ -494,35 +427,13 @@ export class DataManager {
     const colRef = collection(db, 'categories');
     const unsub = onSnapshot(
       colRef,
-      async (snapshot) => {
+      (snapshot) => {
         this.notifyFirestoreError(null);
         this.pulseSync();
         const firestoreCategories: Category[] = [];
-        const firestoreIds = new Set<string>();
         snapshot.forEach((docSnap) => {
-          const cat = docSnap.data() as Category;
-          firestoreCategories.push(cat);
-          firestoreIds.add(cat.id);
+          firestoreCategories.push(docSnap.data() as Category);
         });
-
-        const currentLocal = getLocalData<Category[]>(LOCAL_CATEGORIES_KEY, []);
-        const deletedIds = new Set(getLocalData<string[]>(DELETED_CATEGORIES_KEY, []));
-
-        // Sync local categories not yet in Firestore and not deleted
-        const unsynced = currentLocal.filter((c) => !firestoreIds.has(c.id) && !deletedIds.has(c.id));
-        if (unsynced.length > 0) {
-          for (const c of unsynced) {
-            firestoreCategories.push(c);
-            firestoreIds.add(c.id);
-          }
-          const batch = writeBatch(db);
-          for (const c of unsynced) {
-            batch.set(doc(db, 'categories', c.id), cleanFirestoreData(c));
-          }
-          batch.commit().catch((e) => {
-            console.error('Error syncing categories to Firestore:', e);
-          });
-        }
 
         setLocalData(LOCAL_CATEGORIES_KEY, firestoreCategories);
         this.notifyCategories(firestoreCategories);
@@ -652,34 +563,13 @@ export class DataManager {
     const colRef = collection(db, 'promotions');
     const unsub = onSnapshot(
       colRef,
-      async (snapshot) => {
+      (snapshot) => {
         this.notifyFirestoreError(null);
         this.pulseSync();
         const firestorePromotions: Promotion[] = [];
-        const firestoreIds = new Set<string>();
         snapshot.forEach((docSnap) => {
           firestorePromotions.push(docSnap.data() as Promotion);
-          firestoreIds.add(docSnap.id);
         });
-
-        const currentLocal = getLocalData<Promotion[]>(LOCAL_PROMOTIONS_KEY, []);
-        const deletedIds = new Set(getLocalData<string[]>(DELETED_PROMOTIONS_KEY, []));
-
-        // Sync local promotions not yet in Firestore and not deleted
-        const unsynced = currentLocal.filter((p) => !firestoreIds.has(p.id) && !deletedIds.has(p.id));
-        if (unsynced.length > 0) {
-          for (const p of unsynced) {
-            firestorePromotions.push(p);
-            firestoreIds.add(p.id);
-          }
-          const batch = writeBatch(db);
-          for (const p of unsynced) {
-            batch.set(doc(db, 'promotions', p.id), cleanFirestoreData(p));
-          }
-          batch.commit().catch((e) => {
-            console.error('Error syncing promotions to Firestore:', e);
-          });
-        }
 
         firestorePromotions.sort((a, b) => b.createdAt - a.createdAt);
         setLocalData(LOCAL_PROMOTIONS_KEY, firestorePromotions);
@@ -717,29 +607,12 @@ export class DataManager {
       colRef,
       (snapshot) => {
         this.pulseSync();
+        this.notifyFirestoreError(null);
         const users: AuthorizedUser[] = [];
-        const firestoreIds = new Set<string>();
         snapshot.forEach((docSnap) => {
-          const u = docSnap.data() as AuthorizedUser;
-          users.push(u);
-          firestoreIds.add(u.id);
+          users.push(docSnap.data() as AuthorizedUser);
         });
 
-        // Sync local users not yet in Firestore
-        const currentLocal = getLocalData<AuthorizedUser[]>(LOCAL_AUTHORIZED_USERS_KEY, []);
-        const unsynced = currentLocal.filter((u) => !firestoreIds.has(u.id));
-        if (unsynced.length > 0) {
-          const batch = writeBatch(db);
-          for (const u of unsynced) {
-            users.push(u);
-            batch.set(doc(db, 'authorized_users', u.id), cleanFirestoreData(u));
-          }
-          batch.commit().catch((e) => {
-            console.error('Error syncing local authorized users to Firestore:', e);
-          });
-        }
-
-        this.notifyFirestoreError(null);
         users.sort((a, b) => a.addedAt - b.addedAt);
         setLocalData(LOCAL_AUTHORIZED_USERS_KEY, users);
         this.notifyAuthorizedUsers(users);
@@ -797,11 +670,6 @@ export class DataManager {
   // Save / Update Location
   public async saveLocation(location: Location): Promise<void> {
     const db = getFirebaseFirestore();
-    const deleted = getLocalData<string[]>(DELETED_LOCATIONS_KEY, []);
-    if (deleted.includes(location.id)) {
-      setLocalData(DELETED_LOCATIONS_KEY, deleted.filter((id) => id !== location.id));
-    }
-
     const local = getLocalData<Location[]>(LOCAL_LOCATIONS_KEY, []);
     const idx = local.findIndex((l) => l.id === location.id);
     if (idx >= 0) {
@@ -820,12 +688,6 @@ export class DataManager {
   // Delete Location
   public async deleteLocation(locationId: string): Promise<void> {
     const db = getFirebaseFirestore();
-    const deleted = getLocalData<string[]>(DELETED_LOCATIONS_KEY, []);
-    if (!deleted.includes(locationId)) {
-      deleted.push(locationId);
-      setLocalData(DELETED_LOCATIONS_KEY, deleted);
-    }
-
     const local = getLocalData<Location[]>(LOCAL_LOCATIONS_KEY, []).filter((l) => l.id !== locationId);
     setLocalData(LOCAL_LOCATIONS_KEY, local);
     this.notifyLocations(local);
@@ -838,11 +700,6 @@ export class DataManager {
   // Save / Update Product
   public async saveProduct(product: Product): Promise<void> {
     const db = getFirebaseFirestore();
-    const deleted = getLocalData<string[]>(DELETED_PRODUCTS_KEY, []);
-    if (deleted.includes(product.id)) {
-      setLocalData(DELETED_PRODUCTS_KEY, deleted.filter((id) => id !== product.id));
-    }
-
     const local = getLocalData<Product[]>(LOCAL_PRODUCTS_KEY, []);
     const idx = local.findIndex((p) => p.id === product.id);
     if (idx >= 0) {
@@ -861,12 +718,6 @@ export class DataManager {
   // Delete Product
   public async deleteProduct(productId: string): Promise<void> {
     const db = getFirebaseFirestore();
-    const deleted = getLocalData<string[]>(DELETED_PRODUCTS_KEY, []);
-    if (!deleted.includes(productId)) {
-      deleted.push(productId);
-      setLocalData(DELETED_PRODUCTS_KEY, deleted);
-    }
-
     const local = getLocalData<Product[]>(LOCAL_PRODUCTS_KEY, []).filter((p) => p.id !== productId);
     setLocalData(LOCAL_PRODUCTS_KEY, local);
     this.notifyProducts(local);
@@ -879,11 +730,6 @@ export class DataManager {
   // Save Category
   public async saveCategory(category: Category): Promise<void> {
     const db = getFirebaseFirestore();
-    const deleted = getLocalData<string[]>(DELETED_CATEGORIES_KEY, []);
-    if (deleted.includes(category.id)) {
-      setLocalData(DELETED_CATEGORIES_KEY, deleted.filter((id) => id !== category.id));
-    }
-
     const local = getLocalData<Category[]>(LOCAL_CATEGORIES_KEY, []);
     const idx = local.findIndex((c) => c.id === category.id);
     if (idx >= 0) {
@@ -902,12 +748,6 @@ export class DataManager {
   // Delete Category
   public async deleteCategory(categoryId: string): Promise<void> {
     const db = getFirebaseFirestore();
-    const deleted = getLocalData<string[]>(DELETED_CATEGORIES_KEY, []);
-    if (!deleted.includes(categoryId)) {
-      deleted.push(categoryId);
-      setLocalData(DELETED_CATEGORIES_KEY, deleted);
-    }
-
     const local = getLocalData<Category[]>(LOCAL_CATEGORIES_KEY, []).filter((c) => c.id !== categoryId);
     setLocalData(LOCAL_CATEGORIES_KEY, local);
     this.notifyCategories(local);
@@ -933,11 +773,6 @@ export class DataManager {
   // Save Promotion
   public async savePromotion(promotion: Promotion): Promise<void> {
     const db = getFirebaseFirestore();
-    const deleted = getLocalData<string[]>(DELETED_PROMOTIONS_KEY, []);
-    if (deleted.includes(promotion.id)) {
-      setLocalData(DELETED_PROMOTIONS_KEY, deleted.filter((id) => id !== promotion.id));
-    }
-
     const local = getLocalData<Promotion[]>(LOCAL_PROMOTIONS_KEY, []);
     const idx = local.findIndex((p) => p.id === promotion.id);
     if (idx >= 0) {
@@ -956,12 +791,6 @@ export class DataManager {
   // Delete Promotion
   public async deletePromotion(promotionId: string): Promise<void> {
     const db = getFirebaseFirestore();
-    const deleted = getLocalData<string[]>(DELETED_PROMOTIONS_KEY, []);
-    if (!deleted.includes(promotionId)) {
-      deleted.push(promotionId);
-      setLocalData(DELETED_PROMOTIONS_KEY, deleted);
-    }
-
     const local = getLocalData<Promotion[]>(LOCAL_PROMOTIONS_KEY, []).filter((p) => p.id !== promotionId);
     setLocalData(LOCAL_PROMOTIONS_KEY, local);
     this.notifyPromotions(local);

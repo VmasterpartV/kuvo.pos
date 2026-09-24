@@ -167,33 +167,33 @@ export const LocationModal: React.FC<LocationModalProps> = ({ isOpen, onClose })
                 </button>
 
                 <div className="flex items-center gap-1 shrink-0">
+                  {isCurrent && (
+                    <div className="p-1.5 text-kuvo-cream" title="Lugar activo">
+                      <Check className="w-4 h-4 stroke-[3]" />
+                    </div>
+                  )}
+
                   <button
                     type="button"
                     onClick={() => {
                       setEditingLocId(loc.id);
                       setEditLocName(loc.name);
                     }}
-                    className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-750 rounded-lg transition-colors"
+                    className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-750 rounded-lg transition-colors cursor-pointer"
                     title="Editar nombre"
                   >
                     <Edit2 className="w-3.5 h-3.5" />
                   </button>
 
-                  {isCurrent ? (
-                    <div className="p-1.5 text-kuvo-cream">
-                      <Check className="w-4 h-4 stroke-[3]" />
-                    </div>
-                  ) : (
-                    locations.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteLocation(loc)}
-                        className="p-1.5 text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors"
-                        title="Eliminar ubicación"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    )
+                  {locations.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteLocation(loc)}
+                      className="p-1.5 text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors cursor-pointer"
+                      title="Eliminar ubicación"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
                   )}
                 </div>
               </div>

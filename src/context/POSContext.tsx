@@ -379,9 +379,11 @@ export const POSProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   const deleteLocation = async (id: string) => {
     await dataManager.deleteLocation(id);
-    if (activeLocationId === id && locations.length > 1) {
-      const next = locations.find((l) => l.id !== id);
-      if (next) setActiveLocation(next.id);
+    if (activeLocationId === id) {
+      const remaining = locations.filter((l) => l.id !== id);
+      if (remaining.length > 0) {
+        setActiveLocation(remaining[0].id);
+      }
     }
   };
 
