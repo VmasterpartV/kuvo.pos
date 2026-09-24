@@ -27,7 +27,7 @@ export const UnauthorizedView: React.FC = () => {
   const isServerDown = Boolean(cloudError);
 
   return (
-    <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col justify-center items-center p-4 selection:bg-rose-500 selection:text-white">
+    <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col justify-center items-center p-4 pt-[calc(env(safe-area-inset-top,0px)+1rem)] pb-[calc(env(safe-area-inset-bottom,0px)+1rem)] selection:bg-rose-500 selection:text-white">
       <div className="w-full max-w-sm bg-slate-850 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6 animate-in fade-in zoom-in-95 duration-200 text-center">
         
         {/* Brand Logo & Lock Badge */}

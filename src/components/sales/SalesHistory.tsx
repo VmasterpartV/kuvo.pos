@@ -264,7 +264,7 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ onNavigateToPos }) =
   }, [filteredSales]);
 
   return (
-    <div className="flex flex-col h-full pb-28 max-w-7xl mx-auto w-full px-3 py-3 space-y-3">
+    <div className="flex flex-col h-full pb-[calc(7rem+env(safe-area-inset-bottom,0px))] max-w-7xl mx-auto w-full px-3 py-3 space-y-3">
       {/* Top Banner Stats */}
       <div className="grid grid-cols-3 gap-2">
         <div className="p-3 bg-slate-850 border border-slate-800 rounded-2xl">

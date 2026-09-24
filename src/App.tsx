@@ -25,7 +25,7 @@ const MainApp: React.FC = () => {
   // If checking authentication (only on first load if no saved session)
   if (authLoading) {
     return (
-      <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col items-center justify-center gap-4 animate-in fade-in duration-200">
+      <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col items-center justify-center gap-4 p-4 pt-[calc(env(safe-area-inset-top,0px)+1rem)] pb-[calc(env(safe-area-inset-bottom,0px)+1rem)] animate-in fade-in duration-200">
         <div className="relative">
           <img
             src={`${import.meta.env.BASE_URL}brand-logo.png`}

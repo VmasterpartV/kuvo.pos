@@ -29,7 +29,7 @@ export const SettingsView: React.FC = () => {
   const [isUserManagerOpen, setIsUserManagerOpen] = useState(false);
 
   return (
-    <div className="flex flex-col h-full pb-28 max-w-3xl mx-auto w-full px-3 py-3 space-y-4">
+    <div className="flex flex-col h-full pb-[calc(7rem+env(safe-area-inset-bottom,0px))] max-w-3xl mx-auto w-full px-3 py-3 space-y-4">
       {/* Brand Header */}
       <div className="flex items-center gap-3.5 p-4 bg-slate-850 border border-slate-800 rounded-3xl shadow-sm">
         <img
