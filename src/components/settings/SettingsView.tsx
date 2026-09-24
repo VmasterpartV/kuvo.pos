@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { usePOS } from '../../context/POSContext';
 import { UserManagerModal } from './UserManagerModal';
+import { AnalyticsView } from '../analytics/AnalyticsView';
 import {
   Cloud,
   Wifi,
@@ -10,6 +11,7 @@ import {
   Users,
   Crown,
   Shield,
+  BarChart3,
 } from 'lucide-react';
 
 export const SettingsView: React.FC = () => {
@@ -27,6 +29,11 @@ export const SettingsView: React.FC = () => {
   } = usePOS();
 
   const [isUserManagerOpen, setIsUserManagerOpen] = useState(false);
+  const [showAnalytics, setShowAnalytics] = useState(false);
+
+  if (showAnalytics) {
+    return <AnalyticsView onBack={() => setShowAnalytics(false)} />;
+  }
 
   return (
     <div className="flex flex-col h-full pb-[calc(7rem+env(safe-area-inset-bottom,0px))] max-w-3xl mx-auto w-full px-3 py-3 space-y-4">
@@ -98,7 +105,36 @@ export const SettingsView: React.FC = () => {
         </p>
       </div>
 
-      {/* 2. Admin User Management */}
+      {/* 2. Admin Metrics & Analytics */}
+      {(isSuperAdmin || isAdmin) && (
+        <div className="bg-slate-850 border border-slate-800 rounded-3xl p-4 sm:p-5 flex items-center justify-between shadow-xs">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-amber-500/15 border border-amber-500/25 flex items-center justify-center text-amber-400">
+              <BarChart3 className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-1.5">
+                <h3 className="font-bold text-sm text-white">Métricas y Rendimiento</h3>
+                <span className="text-[9px] font-black text-kuvo-cream bg-kuvo-blue border border-kuvo-cream/30 px-1.5 py-0.2 rounded-full uppercase">
+                  Admin
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-400">
+                Proyección de agotamiento, lugares y horas pico
+              </p>
+            </div>
+          </div>
+
+          <button
+            onClick={() => setShowAnalytics(true)}
+            className="px-3.5 py-2 bg-kuvo-cream hover:bg-white text-kuvo-blue font-bold text-xs rounded-xl shadow-sm transition-all active:scale-95"
+          >
+            Ver Métricas
+          </button>
+        </div>
+      )}
+
+      {/* 3. Admin User Management */}
       {(isSuperAdmin || isAdmin) && (
         <div className="bg-slate-850 border border-slate-800 rounded-3xl p-4 sm:p-5 flex items-center justify-between shadow-xs">
           <div className="flex items-center gap-3">
