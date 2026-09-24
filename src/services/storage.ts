@@ -554,9 +554,27 @@ export class DataManager {
       colRef,
       (snapshot) => {
         const sales: Sale[] = [];
+        const firestoreIds = new Set<string>();
         snapshot.forEach((docSnap) => {
-          sales.push(docSnap.data() as Sale);
+          const s = docSnap.data() as Sale;
+          sales.push(s);
+          firestoreIds.add(s.id);
         });
+
+        // Sync local sales not yet in Firestore (e.g. made offline or before Firestore was created)
+        const currentLocal = getLocalData<Sale[]>(LOCAL_SALES_KEY, []);
+        const unsynced = currentLocal.filter((s) => !firestoreIds.has(s.id));
+        if (unsynced.length > 0) {
+          const batch = writeBatch(db);
+          for (const s of unsynced) {
+            sales.push(s);
+            batch.set(doc(db, 'sales', s.id), cleanFirestoreData(s));
+          }
+          batch.commit().catch((e) => {
+            console.error('Error syncing local sales to Firestore:', e);
+          });
+        }
+
         sales.sort((a, b) => b.createdAt - a.createdAt);
         setLocalData(LOCAL_SALES_KEY, sales);
         this.notifySales(sales);
@@ -668,9 +686,27 @@ export class DataManager {
       colRef,
       (snapshot) => {
         const users: AuthorizedUser[] = [];
+        const firestoreIds = new Set<string>();
         snapshot.forEach((docSnap) => {
-          users.push(docSnap.data() as AuthorizedUser);
+          const u = docSnap.data() as AuthorizedUser;
+          users.push(u);
+          firestoreIds.add(u.id);
         });
+
+        // Sync local users not yet in Firestore
+        const currentLocal = getLocalData<AuthorizedUser[]>(LOCAL_AUTHORIZED_USERS_KEY, []);
+        const unsynced = currentLocal.filter((u) => !firestoreIds.has(u.id));
+        if (unsynced.length > 0) {
+          const batch = writeBatch(db);
+          for (const u of unsynced) {
+            users.push(u);
+            batch.set(doc(db, 'authorized_users', u.id), cleanFirestoreData(u));
+          }
+          batch.commit().catch((e) => {
+            console.error('Error syncing local authorized users to Firestore:', e);
+          });
+        }
+
         users.sort((a, b) => a.addedAt - b.addedAt);
         setLocalData(LOCAL_AUTHORIZED_USERS_KEY, users);
         this.notifyAuthorizedUsers(users);
