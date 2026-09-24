@@ -219,16 +219,12 @@ export function cleanFirestoreData<T extends Record<string, any>>(obj: T): Recor
   return result;
 }
 
-// Ensure catalog is initialized with locations
+// Ensure catalog migrations are handled without polluting clean devices with sample data
 export function ensureInitialCatalog(): void {
   const version = localStorage.getItem(CATALOG_VERSION_KEY);
   if (version !== CURRENT_VERSION) {
     const existingProds = getLocalData<Product[]>(LOCAL_PRODUCTS_KEY, []);
-    if (existingProds.length === 0) {
-      setLocalData(LOCAL_LOCATIONS_KEY, SAMPLE_LOCATIONS);
-      setLocalData(LOCAL_CATEGORIES_KEY, SAMPLE_CATEGORIES);
-      setLocalData(LOCAL_PRODUCTS_KEY, SAMPLE_PRODUCTS);
-    } else {
+    if (existingProds.length > 0) {
       // Migrate existing products: update any llaveros at $50 to $40
       const updated = existingProds.map((p) => {
         const isLlavero = p.categoryId === 'cat_llaveros' || p.name.toLowerCase().includes('llavero');
@@ -238,33 +234,6 @@ export function ensureInitialCatalog(): void {
         return p;
       });
       setLocalData(LOCAL_PRODUCTS_KEY, updated);
-    }
-
-    // Ensure Aretes category exists in categories
-    const existingCats = getLocalData<Category[]>(LOCAL_CATEGORIES_KEY, []);
-    if (existingCats.length > 0 && !existingCats.some((c) => c.id === 'cat_aretes')) {
-      existingCats.push({ id: 'cat_aretes', name: 'Aretes', color: '#ec4899', icon: 'Gem' });
-      setLocalData(LOCAL_CATEGORIES_KEY, existingCats);
-    }
-
-    const existingPromos = getLocalData<Promotion[]>(LOCAL_PROMOTIONS_KEY, []);
-    if (existingPromos.length === 0) {
-      setLocalData(LOCAL_PROMOTIONS_KEY, SAMPLE_PROMOTIONS);
-    } else {
-      const updatedPromos = existingPromos.map((p) => {
-        const catIds = p.targetCategoryIds && p.targetCategoryIds.length > 0
-          ? [...p.targetCategoryIds]
-          : p.targetCategoryId ? [p.targetCategoryId] : [];
-        if (p.id === 'promo_llaveros_3x100' && !catIds.includes('cat_aretes')) {
-          catIds.push('cat_aretes');
-        }
-        return {
-          ...p,
-          targetCategoryIds: catIds,
-          name: p.id === 'promo_llaveros_3x100' ? '3 Llaveros / Aretes x $100' : p.name,
-        };
-      });
-      setLocalData(LOCAL_PROMOTIONS_KEY, updatedPromos);
     }
     localStorage.setItem(CATALOG_VERSION_KEY, CURRENT_VERSION);
   }
@@ -279,6 +248,8 @@ export class DataManager {
   private locationListeners: ((locations: Location[]) => void)[] = [];
   private promotionListeners: ((promotions: Promotion[]) => void)[] = [];
   private authorizedUserListeners: ((users: AuthorizedUser[]) => void)[] = [];
+  private firestoreErrorListeners: ((error: string | null) => void)[] = [];
+  private lastFirestoreError: string | null = null;
 
   constructor() {
     ensureInitialCatalog();
@@ -288,11 +259,26 @@ export class DataManager {
     return !!getSavedFirebaseConfig();
   }
 
+  public subscribeFirestoreError(cb: (error: string | null) => void): () => void {
+    this.firestoreErrorListeners.push(cb);
+    cb(this.lastFirestoreError);
+    return () => {
+      this.firestoreErrorListeners = this.firestoreErrorListeners.filter((l) => l !== cb);
+    };
+  }
+
+  private notifyFirestoreError(error: string | null) {
+    this.lastFirestoreError = error;
+    for (const listener of this.firestoreErrorListeners) {
+      listener(error);
+    }
+  }
+
   // Subscribe to Locations
   public subscribeLocations(onUpdate: (locations: Location[]) => void): () => void {
     this.locationListeners.push(onUpdate);
 
-    const local = getLocalData<Location[]>(LOCAL_LOCATIONS_KEY, SAMPLE_LOCATIONS);
+    const local = getLocalData<Location[]>(LOCAL_LOCATIONS_KEY, []);
     onUpdate(local);
 
     const db = getFirebaseFirestore();
@@ -306,6 +292,7 @@ export class DataManager {
     const unsub = onSnapshot(
       colRef,
       async (snapshot) => {
+        this.notifyFirestoreError(null);
         const firestoreLocations: Location[] = [];
         const firestoreIds = new Set<string>();
         snapshot.forEach((docSnap) => {
@@ -314,7 +301,7 @@ export class DataManager {
           firestoreIds.add(loc.id);
         });
 
-        const currentLocal = getLocalData<Location[]>(LOCAL_LOCATIONS_KEY, SAMPLE_LOCATIONS);
+        const currentLocal = getLocalData<Location[]>(LOCAL_LOCATIONS_KEY, []);
         const deletedIds = new Set(getLocalData<string[]>(DELETED_LOCATIONS_KEY, []));
 
         // Sync local locations not yet in Firestore and not deleted
@@ -333,27 +320,12 @@ export class DataManager {
           });
         }
 
-        // Recover sample locations if missing and not deleted
-        const missingSamples = SAMPLE_LOCATIONS.filter((sl) => !firestoreIds.has(sl.id) && !deletedIds.has(sl.id));
-        if (missingSamples.length > 0) {
-          const batch = writeBatch(db);
-          for (const sl of missingSamples) {
-            batch.set(doc(db, 'locations', sl.id), sl);
-            firestoreLocations.push(sl);
-            firestoreIds.add(sl.id);
-          }
-          try {
-            await batch.commit();
-          } catch (e) {
-            console.error('Error recovering sample locations to Firestore:', e);
-          }
-        }
-
         setLocalData(LOCAL_LOCATIONS_KEY, firestoreLocations);
         this.notifyLocations(firestoreLocations);
       },
       (error) => {
         console.warn('Firestore locations error:', error);
+        this.notifyFirestoreError(error.message);
       }
     );
     this.unsubscribers.push(unsub);
@@ -368,7 +340,7 @@ export class DataManager {
   public subscribeProducts(onUpdate: (products: Product[]) => void): () => void {
     this.productListeners.push(onUpdate);
 
-    const local = getLocalData<Product[]>(LOCAL_PRODUCTS_KEY, SAMPLE_PRODUCTS);
+    const local = getLocalData<Product[]>(LOCAL_PRODUCTS_KEY, []);
     onUpdate(local);
 
     const db = getFirebaseFirestore();
@@ -382,6 +354,7 @@ export class DataManager {
     const unsub = onSnapshot(
       colRef,
       async (snapshot) => {
+        this.notifyFirestoreError(null);
         const firestoreProducts: Product[] = [];
         const firestoreIds = new Set<string>();
         const priceUpdates: Product[] = [];
@@ -408,7 +381,7 @@ export class DataManager {
           });
         }
 
-        const currentLocal = getLocalData<Product[]>(LOCAL_PRODUCTS_KEY, SAMPLE_PRODUCTS);
+        const currentLocal = getLocalData<Product[]>(LOCAL_PRODUCTS_KEY, []);
         const deletedIds = new Set(getLocalData<string[]>(DELETED_PRODUCTS_KEY, []));
 
         // Sync local products not yet in Firestore and not deleted
@@ -427,28 +400,13 @@ export class DataManager {
           });
         }
 
-        // Recover missing samples if not explicitly deleted (e.g. Gengar / Batman wiped previously)
-        const missingSamples = SAMPLE_PRODUCTS.filter((sp) => !firestoreIds.has(sp.id) && !deletedIds.has(sp.id));
-        if (missingSamples.length > 0) {
-          const batch = writeBatch(db);
-          for (const sp of missingSamples) {
-            batch.set(doc(db, 'products', sp.id), sp);
-            firestoreProducts.push(sp);
-            firestoreIds.add(sp.id);
-          }
-          try {
-            await batch.commit();
-          } catch (e) {
-            console.error('Error recovering sample products to Firestore:', e);
-          }
-        }
-
         firestoreProducts.sort((a, b) => a.name.localeCompare(b.name));
         setLocalData(LOCAL_PRODUCTS_KEY, firestoreProducts);
         this.notifyProducts(firestoreProducts);
       },
       (error) => {
         console.warn('Firestore products error (fallback local):', error);
+        this.notifyFirestoreError(error.message);
       }
     );
     this.unsubscribers.push(unsub);
@@ -463,7 +421,7 @@ export class DataManager {
   public subscribeCategories(onUpdate: (categories: Category[]) => void): () => void {
     this.categoryListeners.push(onUpdate);
 
-    const local = getLocalData<Category[]>(LOCAL_CATEGORIES_KEY, SAMPLE_CATEGORIES);
+    const local = getLocalData<Category[]>(LOCAL_CATEGORIES_KEY, []);
     onUpdate(local);
 
     const db = getFirebaseFirestore();
@@ -477,6 +435,7 @@ export class DataManager {
     const unsub = onSnapshot(
       colRef,
       async (snapshot) => {
+        this.notifyFirestoreError(null);
         const firestoreCategories: Category[] = [];
         const firestoreIds = new Set<string>();
         snapshot.forEach((docSnap) => {
@@ -485,7 +444,7 @@ export class DataManager {
           firestoreIds.add(cat.id);
         });
 
-        const currentLocal = getLocalData<Category[]>(LOCAL_CATEGORIES_KEY, SAMPLE_CATEGORIES);
+        const currentLocal = getLocalData<Category[]>(LOCAL_CATEGORIES_KEY, []);
         const deletedIds = new Set(getLocalData<string[]>(DELETED_CATEGORIES_KEY, []));
 
         // Sync local categories not yet in Firestore and not deleted
@@ -504,27 +463,12 @@ export class DataManager {
           });
         }
 
-        // Recover missing samples if not explicitly deleted
-        const missingSamples = SAMPLE_CATEGORIES.filter((sc) => !firestoreIds.has(sc.id) && !deletedIds.has(sc.id));
-        if (missingSamples.length > 0) {
-          const batch = writeBatch(db);
-          for (const sc of missingSamples) {
-            batch.set(doc(db, 'categories', sc.id), sc);
-            firestoreCategories.push(sc);
-            firestoreIds.add(sc.id);
-          }
-          try {
-            await batch.commit();
-          } catch (e) {
-            console.error('Error recovering sample categories to Firestore:', e);
-          }
-        }
-
         setLocalData(LOCAL_CATEGORIES_KEY, firestoreCategories);
         this.notifyCategories(firestoreCategories);
       },
       (error) => {
         console.warn('Firestore categories error:', error);
+        this.notifyFirestoreError(error.message);
       }
     );
     this.unsubscribers.push(unsub);
@@ -553,6 +497,7 @@ export class DataManager {
     const unsub = onSnapshot(
       colRef,
       (snapshot) => {
+        this.notifyFirestoreError(null);
         const sales: Sale[] = [];
         const firestoreIds = new Set<string>();
         snapshot.forEach((docSnap) => {
@@ -581,6 +526,7 @@ export class DataManager {
       },
       (error) => {
         console.warn('Firestore sales error:', error);
+        this.notifyFirestoreError(error.message);
       }
     );
     this.unsubscribers.push(unsub);
@@ -595,7 +541,7 @@ export class DataManager {
   public subscribePromotions(onUpdate: (promotions: Promotion[]) => void): () => void {
     this.promotionListeners.push(onUpdate);
 
-    const local = getLocalData<Promotion[]>(LOCAL_PROMOTIONS_KEY, SAMPLE_PROMOTIONS);
+    const local = getLocalData<Promotion[]>(LOCAL_PROMOTIONS_KEY, []);
     onUpdate(local);
 
     const db = getFirebaseFirestore();
@@ -609,6 +555,7 @@ export class DataManager {
     const unsub = onSnapshot(
       colRef,
       async (snapshot) => {
+        this.notifyFirestoreError(null);
         const firestorePromotions: Promotion[] = [];
         const firestoreIds = new Set<string>();
         snapshot.forEach((docSnap) => {
@@ -616,7 +563,7 @@ export class DataManager {
           firestoreIds.add(docSnap.id);
         });
 
-        const currentLocal = getLocalData<Promotion[]>(LOCAL_PROMOTIONS_KEY, SAMPLE_PROMOTIONS);
+        const currentLocal = getLocalData<Promotion[]>(LOCAL_PROMOTIONS_KEY, []);
         const deletedIds = new Set(getLocalData<string[]>(DELETED_PROMOTIONS_KEY, []));
 
         // Sync local promotions not yet in Firestore and not deleted
@@ -635,28 +582,13 @@ export class DataManager {
           });
         }
 
-        // Recover sample promotions if missing and not deleted
-        const missingSamples = SAMPLE_PROMOTIONS.filter((sp) => !firestoreIds.has(sp.id) && !deletedIds.has(sp.id));
-        if (missingSamples.length > 0) {
-          const batch = writeBatch(db);
-          for (const sp of missingSamples) {
-            batch.set(doc(db, 'promotions', sp.id), cleanFirestoreData(sp));
-            firestorePromotions.push(sp);
-            firestoreIds.add(sp.id);
-          }
-          try {
-            await batch.commit();
-          } catch (e) {
-            console.error('Error recovering sample promotions to Firestore:', e);
-          }
-        }
-
         firestorePromotions.sort((a, b) => b.createdAt - a.createdAt);
         setLocalData(LOCAL_PROMOTIONS_KEY, firestorePromotions);
         this.notifyPromotions(firestorePromotions);
       },
       (error) => {
         console.warn('Firestore promotions error:', error);
+        this.notifyFirestoreError(error.message);
       }
     );
     this.unsubscribers.push(unsub);
@@ -707,12 +639,14 @@ export class DataManager {
           });
         }
 
+        this.notifyFirestoreError(null);
         users.sort((a, b) => a.addedAt - b.addedAt);
         setLocalData(LOCAL_AUTHORIZED_USERS_KEY, users);
         this.notifyAuthorizedUsers(users);
       },
       (error) => {
         console.warn('Firestore authorized_users error:', error);
+        this.notifyFirestoreError(error.message);
       }
     );
     this.unsubscribers.push(unsub);
@@ -1152,10 +1086,16 @@ export class DataManager {
     return true;
   }
 
-  // Bootstrap initial SuperAdmin if no users exist
+  // Bootstrap initial SuperAdmin if no users exist in Firestore
   public async bootstrapInitialSuperAdmin(email: string, displayName?: string): Promise<AuthorizedUser | null> {
     const sanitizedEmail = email.toLowerCase().trim();
     if (!sanitizedEmail) return null;
+
+    const db = getFirebaseFirestore();
+    if (!db) {
+      console.warn('Cannot bootstrap superadmin: Firestore not configured.');
+      return null;
+    }
 
     const local = getLocalData<AuthorizedUser[]>(LOCAL_AUTHORIZED_USERS_KEY, []);
     if (local.length === 0) {

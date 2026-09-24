@@ -28,6 +28,7 @@ import {
   signInWithGoogle,
   signInWithGoogleRedirect,
   logoutFirebase,
+  testFirestoreConnection,
 } from '../services/firebase';
 import type { User } from 'firebase/auth';
 
@@ -57,6 +58,9 @@ interface POSContextType {
   activeLocation: Location | undefined;
   syncStatus: SyncStatus;
   isOnline: boolean;
+  cloudError: string | null;
+  usersLoadedFromCloud: boolean;
+  retryCloudConnection: () => Promise<void>;
 
   // Auth
   loginWithGoogle: (useRedirect?: boolean) => Promise<void>;
@@ -162,9 +166,43 @@ export const POSProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     return (currentUser?.email || persistedUser?.email || '').toLowerCase().trim();
   }, [currentUser, persistedUser]);
 
-  // Check authorization and bootstrap initial superadmin if needed
+  const [usersLoadedFromCloud, setUsersLoadedFromCloud] = useState<boolean>(false);
+  const [cloudError, setCloudError] = useState<string | null>(null);
+
+  // Subscribe to real-time firestore connection errors
   useEffect(() => {
-    if (!activeEmail || authLoading) return;
+    const unsub = dataManager.subscribeFirestoreError((err) => {
+      setCloudError(err);
+    });
+    return () => unsub();
+  }, []);
+
+  const currentAuthorizedUser = useMemo(() => {
+    if (!activeEmail) return null;
+    return authorizedUsers.find((u) => u.email.toLowerCase() === activeEmail) || null;
+  }, [activeEmail, authorizedUsers]);
+
+  // A user is authorized ONLY when explicitly registered with status active in authorizedUsers.
+  // We NEVER allow an unverified user to enter as an offline phantom store.
+  const isUserAuthorized = useMemo(() => {
+    if (!activeEmail) return false;
+    return Boolean(currentAuthorizedUser && currentAuthorizedUser.status === 'active');
+  }, [activeEmail, currentAuthorizedUser]);
+
+  const currentUserRole: UserRole | null = useMemo(() => {
+    if (!activeEmail) return null;
+    return currentAuthorizedUser?.role || null;
+  }, [activeEmail, currentAuthorizedUser]);
+
+  const isSuperAdmin = currentUserRole === 'superadmin';
+  const isAdmin = currentUserRole === 'superadmin' || currentUserRole === 'admin';
+
+  // Bootstrap initial superadmin ONLY if:
+  // 1. We have successfully loaded users from the cloud.
+  // 2. There are no cloud errors.
+  // 3. The cloud database is completely empty (first-time deployment).
+  useEffect(() => {
+    if (!activeEmail || authLoading || !usersLoadedFromCloud || cloudError) return;
 
     if (authorizedUsers.length === 0) {
       dataManager.bootstrapInitialSuperAdmin(
@@ -172,28 +210,7 @@ export const POSProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         currentUser?.displayName || persistedUser?.displayName
       );
     }
-  }, [activeEmail, authorizedUsers.length, authLoading, currentUser, persistedUser]);
-
-  const currentAuthorizedUser = useMemo(() => {
-    if (!activeEmail) return null;
-    return authorizedUsers.find((u) => u.email.toLowerCase() === activeEmail) || null;
-  }, [activeEmail, authorizedUsers]);
-
-  // If there are NO users yet in the system, allow bootstrap user as superadmin
-  const isUserAuthorized = useMemo(() => {
-    if (!activeEmail) return false;
-    if (authorizedUsers.length === 0) return true; // Initial bootstrap
-    return Boolean(currentAuthorizedUser && currentAuthorizedUser.status === 'active');
-  }, [activeEmail, authorizedUsers.length, currentAuthorizedUser]);
-
-  const currentUserRole: UserRole | null = useMemo(() => {
-    if (!activeEmail) return null;
-    if (authorizedUsers.length === 0) return 'superadmin';
-    return currentAuthorizedUser?.role || null;
-  }, [activeEmail, authorizedUsers.length, currentAuthorizedUser]);
-
-  const isSuperAdmin = currentUserRole === 'superadmin';
-  const isAdmin = currentUserRole === 'superadmin' || currentUserRole === 'admin';
+  }, [activeEmail, authorizedUsers.length, authLoading, usersLoadedFromCloud, cloudError, currentUser, persistedUser]);
 
   // Active location object
   const activeLocation = useMemo(() => {
@@ -252,7 +269,10 @@ export const POSProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     const unsubLoc = dataManager.subscribeLocations((l) => setLocations([...l]));
     const unsubPromos = dataManager.subscribePromotions((pr) => setPromotions([...pr]));
     const unsubSales = dataManager.subscribeSales((s) => setSales([...s]));
-    const unsubUsers = dataManager.subscribeAuthorizedUsers((u) => setAuthorizedUsers([...u]));
+    const unsubUsers = dataManager.subscribeAuthorizedUsers((u) => {
+      setAuthorizedUsers([...u]);
+      setUsersLoadedFromCloud(true);
+    });
 
     return () => {
       unsubProd();
@@ -299,8 +319,26 @@ export const POSProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     };
   }, [activeEmail, isUserAuthorized, isOnline, activeLocation?.name]);
 
-  // Auth Operations
+  const retryCloudConnection = async () => {
+    setCloudError(null);
+    const conn = await testFirestoreConnection();
+    if (!conn.ok) {
+      setCloudError(conn.message || 'Error al conectar con Firestore.');
+    }
+  };
+
+  // Auth Operations - Strictly requires live Firebase / Firestore connection
   const loginWithGoogle = async (useRedirect: boolean = false) => {
+    setCloudError(null);
+    const conn = await testFirestoreConnection();
+    if (!conn.ok) {
+      const errMsg = conn.message || 'Error al validar con el servidor central de Firebase.';
+      setCloudError(errMsg);
+      const err = new Error(errMsg);
+      (err as any).code = conn.isMissingDatabase ? 'firestore/missing-database' : 'firestore/connection-failed';
+      throw err;
+    }
+
     try {
       if (useRedirect) {
         await signInWithGoogleRedirect();
@@ -662,6 +700,9 @@ export const POSProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     activeLocation,
     syncStatus,
     isOnline,
+    cloudError,
+    usersLoadedFromCloud,
+    retryCloudConnection,
 
     loginWithGoogle,
     logout,

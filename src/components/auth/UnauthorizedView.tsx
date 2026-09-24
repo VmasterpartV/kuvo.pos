@@ -3,8 +3,9 @@ import { usePOS } from '../../context/POSContext';
 import { ShieldAlert, Copy, Check, LogOut, Lock } from 'lucide-react';
 
 export const UnauthorizedView: React.FC = () => {
-  const { sellerEmail, logout } = usePOS();
+  const { sellerEmail, logout, cloudError, retryCloudConnection } = usePOS();
   const [copied, setCopied] = useState(false);
+  const [isRetrying, setIsRetrying] = useState(false);
 
   const handleCopyEmail = () => {
     if (sellerEmail) {
@@ -13,6 +14,17 @@ export const UnauthorizedView: React.FC = () => {
       setTimeout(() => setCopied(false), 2000);
     }
   };
+
+  const handleRetry = async () => {
+    setIsRetrying(true);
+    try {
+      await retryCloudConnection();
+    } finally {
+      setIsRetrying(false);
+    }
+  };
+
+  const isServerDown = Boolean(cloudError);
 
   return (
     <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col justify-center items-center p-4 selection:bg-rose-500 selection:text-white">
@@ -32,10 +44,12 @@ export const UnauthorizedView: React.FC = () => {
           </div>
           <div>
             <h2 className="font-black text-2xl text-white tracking-wider">
-              Acceso No Autorizado
+              {isServerDown ? 'Servidor Central Inaccesible' : 'Acceso No Autorizado'}
             </h2>
             <p className="text-xs text-slate-400 max-w-xs mx-auto leading-relaxed mt-1">
-              Esta cuenta de Google no tiene permiso para ingresar a KUVO POS.
+              {isServerDown
+                ? 'Por seguridad, es obligatorio estar conectado a Firebase para validar los permisos de acceso.'
+                : 'Esta cuenta de Google no tiene permiso para ingresar a KUVO POS.'}
             </p>
           </div>
         </div>
@@ -62,15 +76,36 @@ export const UnauthorizedView: React.FC = () => {
         </div>
 
         {/* Instruction Message */}
-        <div className="flex items-start gap-2.5 p-3.5 bg-rose-500/10 border border-rose-500/25 rounded-2xl text-left text-xs text-rose-200">
-          <ShieldAlert className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
-          <p className="leading-relaxed text-[11px]">
-            Solicita al <strong>Superadmin o Administrador</strong> de KUVO que registre tu correo en el módulo de usuarios para habilitar tu acceso.
-          </p>
-        </div>
+        {isServerDown ? (
+          <div className="flex items-start gap-2.5 p-3.5 bg-amber-500/10 border border-amber-500/25 rounded-2xl text-left text-xs text-amber-200">
+            <ShieldAlert className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <p className="font-semibold text-amber-300 text-xs">Error de Firestore:</p>
+              <p className="leading-relaxed text-[11px] text-slate-300">
+                {cloudError}
+              </p>
+            </div>
+          </div>
+        ) : (
+          <div className="flex items-start gap-2.5 p-3.5 bg-rose-500/10 border border-rose-500/25 rounded-2xl text-left text-xs text-rose-200">
+            <ShieldAlert className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
+            <p className="leading-relaxed text-[11px]">
+              Solicita al <strong>Superadmin o Administrador</strong> de KUVO que registre tu correo en el módulo de usuarios para habilitar tu acceso.
+            </p>
+          </div>
+        )}
 
         {/* Action Buttons */}
         <div className="space-y-2 pt-2">
+          {isServerDown && (
+            <button
+              onClick={handleRetry}
+              disabled={isRetrying}
+              className="w-full flex items-center justify-center gap-2 py-3 px-4 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs sm:text-sm rounded-xl shadow-lg transition-all active:scale-95 disabled:opacity-60"
+            >
+              <span>{isRetrying ? 'Reconectando...' : 'Reintentar Conexión'}</span>
+            </button>
+          )}
           {sellerEmail && (
             <button
               onClick={handleCopyEmail}

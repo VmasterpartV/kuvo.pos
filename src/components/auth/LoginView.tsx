@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { usePOS } from '../../context/POSContext';
+import { testFirestoreConnection } from '../../services/firebase';
 import {
   ShieldCheck,
   RefreshCw,
@@ -7,6 +8,8 @@ import {
   Smartphone,
   Copy,
   Check,
+  Wifi,
+  WifiOff,
 } from 'lucide-react';
 
 interface AuthErrorDetail {
@@ -20,6 +23,26 @@ export const LoginView: React.FC = () => {
   const [authError, setAuthError] = useState<AuthErrorDetail | null>(null);
   const [copiedHost, setCopiedHost] = useState(false);
 
+  // Live Firestore connection test
+  const [serverStatus, setServerStatus] = useState<'checking' | 'connected' | 'error'>('checking');
+  const [serverMessage, setServerMessage] = useState<string | null>(null);
+
+  const checkConnection = async () => {
+    setServerStatus('checking');
+    const res = await testFirestoreConnection();
+    if (res.ok) {
+      setServerStatus('connected');
+      setServerMessage(null);
+    } else {
+      setServerStatus('error');
+      setServerMessage(res.message || 'Error de conexión con el servidor central.');
+    }
+  };
+
+  useEffect(() => {
+    checkConnection();
+  }, []);
+
   const currentHost = typeof window !== 'undefined' ? window.location.hostname : 'localhost';
   const isLocalhost = currentHost === 'localhost' || currentHost === '127.0.0.1';
 
@@ -31,6 +54,7 @@ export const LoginView: React.FC = () => {
     } catch (e: unknown) {
       const err = e as AuthErrorDetail;
       setAuthError(err);
+      checkConnection();
     } finally {
       setIsLoggingIn(false);
     }
@@ -44,6 +68,7 @@ export const LoginView: React.FC = () => {
     } catch (e: unknown) {
       const err = e as AuthErrorDetail;
       setAuthError(err);
+      checkConnection();
     } finally {
       setIsLoggingIn(false);
     }
@@ -81,7 +106,54 @@ export const LoginView: React.FC = () => {
             <ShieldCheck className="w-3.5 h-3.5 text-kuvo-cream" />
             <span>Acceso Seguro de Equipo</span>
           </div>
+
+          {/* Central Server Live Status */}
+          <div className="pt-1">
+            {serverStatus === 'checking' && (
+              <div className="flex items-center justify-center gap-1.5 text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/20 px-3 py-1 rounded-full w-fit mx-auto">
+                <RefreshCw className="w-3 h-3 animate-spin text-amber-300" />
+                <span>Verificando servidor central...</span>
+              </div>
+            )}
+            {serverStatus === 'connected' && (
+              <div className="flex items-center justify-center gap-1.5 text-[11px] text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-3 py-1 rounded-full w-fit mx-auto font-medium">
+                <Wifi className="w-3 h-3 text-emerald-400" />
+                <span>Servidor central conectado</span>
+              </div>
+            )}
+            {serverStatus === 'error' && (
+              <div className="flex items-center justify-center gap-1.5 text-[11px] text-rose-400 bg-rose-500/10 border border-rose-500/20 px-3 py-1 rounded-full w-fit mx-auto font-medium">
+                <WifiOff className="w-3 h-3 text-rose-400" />
+                <span>Servidor central no disponible</span>
+              </div>
+            )}
+          </div>
         </div>
+
+        {/* Server Down Warning */}
+        {serverStatus === 'error' && (
+          <div className="bg-rose-950/50 border border-rose-500/40 rounded-2xl p-4 text-left space-y-2.5 animate-in fade-in">
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
+              <div>
+                <h4 className="font-bold text-sm text-rose-200">
+                  Servidor Central No Disponible
+                </h4>
+                <p className="text-xs text-slate-300 mt-1 leading-relaxed">
+                  {serverMessage || 'La base de datos de Firestore no responde. Por seguridad, no se permite ingresar en modo nuevo ni desconectado.'}
+                </p>
+              </div>
+            </div>
+            <div className="pt-1">
+              <button
+                onClick={checkConnection}
+                className="w-full py-2 px-3 bg-rose-600/30 hover:bg-rose-600/50 text-rose-200 text-xs font-semibold rounded-xl transition-colors cursor-pointer"
+              >
+                Reintentar prueba de conexión
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Diagnostic Error Banner (if any) */}
         {authError && (
@@ -90,7 +162,11 @@ export const LoginView: React.FC = () => {
               <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
               <div>
                 <h4 className="font-bold text-sm text-rose-200">
-                  {authError.code === 'auth/unauthorized-domain'
+                  {authError.code === 'firestore/missing-database'
+                    ? 'Base de datos Firestore no creada en Firebase'
+                    : authError.code === 'firestore/connection-failed'
+                    ? 'Sin conexión con Firestore'
+                    : authError.code === 'auth/unauthorized-domain'
                     ? 'Dominio o IP no autorizado'
                     : authError.code === 'auth/operation-not-allowed' || authError.code === 'auth/configuration-not-found'
                     ? 'Google Sign-in no activado en Firebase'
@@ -109,7 +185,17 @@ export const LoginView: React.FC = () => {
             </div>
 
             {/* Error-specific instructions */}
-            {authError.code === 'auth/unauthorized-domain' ? (
+            {authError.code === 'firestore/missing-database' ? (
+              <div className="text-xs text-slate-300 space-y-2 leading-relaxed bg-slate-900/60 p-3 rounded-xl border border-rose-500/20">
+                <p className="font-semibold text-white">Cómo habilitar Firestore en Firebase:</p>
+                <ol className="list-decimal pl-4 space-y-1 text-slate-300">
+                  <li>Entra a <span className="font-mono text-white">console.firebase.google.com</span> ➔ <strong className="text-white">pos-kuvo</strong></li>
+                  <li>Ve a <strong>Compilación</strong> ➔ <strong>Firestore Database</strong></li>
+                  <li>Haz clic en <strong>Crear base de datos</strong></li>
+                  <li>En la pestaña <strong>Reglas</strong>, publica las reglas para permitir acceso a usuarios autenticados</li>
+                </ol>
+              </div>
+            ) : authError.code === 'auth/unauthorized-domain' ? (
               <div className="text-xs text-slate-300 space-y-2 leading-relaxed bg-slate-900/60 p-3 rounded-xl border border-rose-500/20">
                 <p>
                   Estás accediendo desde: <strong className="text-amber-300 font-mono">{currentHost}</strong>.

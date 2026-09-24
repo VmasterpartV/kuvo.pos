@@ -3,6 +3,10 @@ import {
   initializeFirestore,
   persistentLocalCache,
   persistentMultipleTabManager,
+  collection,
+  getDocsFromServer,
+  limit,
+  query,
   type Firestore,
 } from 'firebase/firestore';
 import {
@@ -234,5 +238,71 @@ export async function generatePairingQRCode(config?: FirebaseConfig | null): Pro
   } catch (e) {
     console.error('Error generating QR code:', e);
     return null;
+  }
+}
+
+/**
+ * Tests live connection to Firebase Firestore.
+ * Verifies that Firestore is enabled and responding in project pos-kuvo.
+ */
+export async function testFirestoreConnection(): Promise<{
+  ok: boolean;
+  message?: string;
+  isMissingDatabase?: boolean;
+}> {
+  if (!navigator.onLine) {
+    return {
+      ok: false,
+      message: 'Sin conexión a internet. Se requiere conexión para validar el acceso.',
+    };
+  }
+
+  const db = getFirebaseFirestore();
+  if (!db) {
+    return {
+      ok: false,
+      message: 'La configuración de Firebase no está disponible.',
+    };
+  }
+
+  try {
+    const colRef = collection(db, 'authorized_users');
+    const q = query(colRef, limit(1));
+    await getDocsFromServer(q);
+    return { ok: true };
+  } catch (err: any) {
+    const msg: string = err?.message || '';
+    const code: string = err?.code || '';
+
+    if (
+      msg.includes('Cloud Firestore API has not been used') ||
+      msg.includes('it is disabled') ||
+      msg.includes('SERVICE_DISABLED')
+    ) {
+      return {
+        ok: false,
+        isMissingDatabase: true,
+        message:
+          'La base de datos de Firestore no ha sido creada o habilitada en la consola de Firebase del proyecto pos-kuvo.',
+      };
+    }
+
+    // If permission-denied while unauthenticated, Firestore IS alive and enforcing rules!
+    const auth = getFirebaseAuth();
+    if (code === 'permission-denied' && !auth?.currentUser) {
+      return { ok: true };
+    }
+
+    if (code === 'unavailable') {
+      return {
+        ok: false,
+        message: 'No se pudo conectar a los servidores de Firebase. Verifica tu conexión.',
+      };
+    }
+
+    return {
+      ok: false,
+      message: msg || 'Error al validar conexión con Firestore.',
+    };
   }
 }
