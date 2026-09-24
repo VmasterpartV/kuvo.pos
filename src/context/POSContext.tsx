@@ -58,6 +58,7 @@ interface POSContextType {
   activeLocation: Location | undefined;
   syncStatus: SyncStatus;
   isOnline: boolean;
+  isSyncing: boolean;
   cloudError: string | null;
   usersLoadedFromCloud: boolean;
   retryCloudConnection: () => Promise<void>;
@@ -168,11 +169,20 @@ export const POSProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   const [usersLoadedFromCloud, setUsersLoadedFromCloud] = useState<boolean>(false);
   const [cloudError, setCloudError] = useState<string | null>(null);
+  const [isSyncing, setIsSyncing] = useState<boolean>(false);
 
   // Subscribe to real-time firestore connection errors
   useEffect(() => {
     const unsub = dataManager.subscribeFirestoreError((err) => {
       setCloudError(err);
+    });
+    return () => unsub();
+  }, []);
+
+  // Subscribe to real-time data sync state (up/download activity)
+  useEffect(() => {
+    const unsub = dataManager.subscribeSync((syncing) => {
+      setIsSyncing(syncing);
     });
     return () => unsub();
   }, []);
@@ -700,6 +710,7 @@ export const POSProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     activeLocation,
     syncStatus,
     isOnline,
+    isSyncing,
     cloudError,
     usersLoadedFromCloud,
     retryCloudConnection,

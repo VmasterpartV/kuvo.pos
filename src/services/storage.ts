@@ -250,6 +250,10 @@ export class DataManager {
   private authorizedUserListeners: ((users: AuthorizedUser[]) => void)[] = [];
   private firestoreErrorListeners: ((error: string | null) => void)[] = [];
   private lastFirestoreError: string | null = null;
+  private syncListeners: ((isSyncing: boolean) => void)[] = [];
+  private isSyncing = false;
+  private activeSyncOps = 0;
+  private syncPulseTimer: any = null;
 
   constructor() {
     ensureInitialCatalog();
@@ -257,6 +261,58 @@ export class DataManager {
 
   public isCloudConfigured(): boolean {
     return !!getSavedFirebaseConfig();
+  }
+
+  public subscribeSync(cb: (isSyncing: boolean) => void): () => void {
+    this.syncListeners.push(cb);
+    cb(this.isSyncing);
+    return () => {
+      this.syncListeners = this.syncListeners.filter((l) => l !== cb);
+    };
+  }
+
+  public startSyncOp(): void {
+    this.activeSyncOps++;
+    this.setSyncing(true);
+  }
+
+  public endSyncOp(): void {
+    this.activeSyncOps = Math.max(0, this.activeSyncOps - 1);
+    if (this.activeSyncOps === 0) {
+      this.setSyncing(false);
+    }
+  }
+
+  public pulseSync(): void {
+    this.setSyncing(true);
+    if (this.syncPulseTimer) clearTimeout(this.syncPulseTimer);
+    this.syncPulseTimer = setTimeout(() => {
+      if (this.activeSyncOps === 0) {
+        this.setSyncing(false);
+      }
+    }, 1200);
+  }
+
+  public runCloudWrite(op: () => Promise<any>): void {
+    const db = getFirebaseFirestore();
+    if (!db) return;
+    this.startSyncOp();
+    op()
+      .catch((e) => {
+        console.error('Cloud write error:', e);
+      })
+      .finally(() => {
+        this.endSyncOp();
+      });
+  }
+
+  private setSyncing(syncing: boolean): void {
+    if (this.isSyncing !== syncing) {
+      this.isSyncing = syncing;
+      for (const listener of this.syncListeners) {
+        listener(syncing);
+      }
+    }
   }
 
   public subscribeFirestoreError(cb: (error: string | null) => void): () => void {
@@ -293,6 +349,7 @@ export class DataManager {
       colRef,
       async (snapshot) => {
         this.notifyFirestoreError(null);
+        this.pulseSync();
         const firestoreLocations: Location[] = [];
         const firestoreIds = new Set<string>();
         snapshot.forEach((docSnap) => {
@@ -355,6 +412,7 @@ export class DataManager {
       colRef,
       async (snapshot) => {
         this.notifyFirestoreError(null);
+        this.pulseSync();
         const firestoreProducts: Product[] = [];
         const firestoreIds = new Set<string>();
         const priceUpdates: Product[] = [];
@@ -436,6 +494,7 @@ export class DataManager {
       colRef,
       async (snapshot) => {
         this.notifyFirestoreError(null);
+        this.pulseSync();
         const firestoreCategories: Category[] = [];
         const firestoreIds = new Set<string>();
         snapshot.forEach((docSnap) => {
@@ -498,6 +557,7 @@ export class DataManager {
       colRef,
       (snapshot) => {
         this.notifyFirestoreError(null);
+        this.pulseSync();
         const sales: Sale[] = [];
         const firestoreIds = new Set<string>();
         snapshot.forEach((docSnap) => {
@@ -556,6 +616,7 @@ export class DataManager {
       colRef,
       async (snapshot) => {
         this.notifyFirestoreError(null);
+        this.pulseSync();
         const firestorePromotions: Promotion[] = [];
         const firestoreIds = new Set<string>();
         snapshot.forEach((docSnap) => {
@@ -617,6 +678,7 @@ export class DataManager {
     const unsub = onSnapshot(
       colRef,
       (snapshot) => {
+        this.pulseSync();
         const users: AuthorizedUser[] = [];
         const firestoreIds = new Set<string>();
         snapshot.forEach((docSnap) => {
@@ -713,9 +775,7 @@ export class DataManager {
     this.notifyLocations(local);
 
     if (db) {
-      setDoc(doc(db, 'locations', location.id), cleanFirestoreData(location)).catch((e) => {
-        console.error('Error saving location to Firestore:', e);
-      });
+      this.runCloudWrite(() => setDoc(doc(db, 'locations', location.id), cleanFirestoreData(location)));
     }
   }
 
@@ -733,9 +793,7 @@ export class DataManager {
     this.notifyLocations(local);
 
     if (db) {
-      deleteDoc(doc(db, 'locations', locationId)).catch((e) => {
-        console.error('Error deleting location from Firestore:', e);
-      });
+      this.runCloudWrite(() => deleteDoc(doc(db, 'locations', locationId)));
     }
   }
 
@@ -758,9 +816,7 @@ export class DataManager {
     this.notifyProducts(local);
 
     if (db) {
-      setDoc(doc(db, 'products', product.id), cleanFirestoreData(product)).catch((e) => {
-        console.error('Error saving product to Firestore:', e);
-      });
+      this.runCloudWrite(() => setDoc(doc(db, 'products', product.id), cleanFirestoreData(product)));
     }
   }
 
@@ -778,9 +834,7 @@ export class DataManager {
     this.notifyProducts(local);
 
     if (db) {
-      deleteDoc(doc(db, 'products', productId)).catch((e) => {
-        console.error('Error deleting product from Firestore:', e);
-      });
+      this.runCloudWrite(() => deleteDoc(doc(db, 'products', productId)));
     }
   }
 
@@ -803,9 +857,7 @@ export class DataManager {
     this.notifyCategories(local);
 
     if (db) {
-      setDoc(doc(db, 'categories', category.id), cleanFirestoreData(category)).catch((e) => {
-        console.error('Error saving category to Firestore:', e);
-      });
+      this.runCloudWrite(() => setDoc(doc(db, 'categories', category.id), cleanFirestoreData(category)));
     }
   }
 
@@ -836,9 +888,7 @@ export class DataManager {
     }
 
     if (db) {
-      deleteDoc(doc(db, 'categories', categoryId)).catch((e) => {
-        console.error('Error deleting category from Firestore:', e);
-      });
+      this.runCloudWrite(() => deleteDoc(doc(db, 'categories', categoryId)));
     }
   }
 
@@ -861,9 +911,7 @@ export class DataManager {
     this.notifyPromotions(local);
 
     if (db) {
-      setDoc(doc(db, 'promotions', promotion.id), cleanFirestoreData(promotion)).catch((e) => {
-        console.error('Error saving promotion to Firestore:', e);
-      });
+      this.runCloudWrite(() => setDoc(doc(db, 'promotions', promotion.id), cleanFirestoreData(promotion)));
     }
   }
 
@@ -881,9 +929,7 @@ export class DataManager {
     this.notifyPromotions(local);
 
     if (db) {
-      deleteDoc(doc(db, 'promotions', promotionId)).catch((e) => {
-        console.error('Error deleting promotion from Firestore:', e);
-      });
+      this.runCloudWrite(() => deleteDoc(doc(db, 'promotions', promotionId)));
     }
   }
 
@@ -908,7 +954,7 @@ export class DataManager {
     this.notifyProducts(localProducts);
 
     if (db) {
-      try {
+      this.runCloudWrite(async () => {
         const batch = writeBatch(db);
         const saleRef = doc(db, 'sales', sale.id);
         batch.set(saleRef, cleanFirestoreData(sale));
@@ -921,12 +967,8 @@ export class DataManager {
           });
         }
 
-        batch.commit().catch((e) => {
-          console.error('Error recording sale in Firestore batch:', e);
-        });
-      } catch (e) {
-        console.error('Error recording sale in Firestore batch:', e);
-      }
+        await batch.commit();
+      });
     }
   }
 
@@ -966,7 +1008,7 @@ export class DataManager {
 
     // 3. Sync cancellation & stock restore to Firestore
     if (db) {
-      try {
+      this.runCloudWrite(async () => {
         const batch = writeBatch(db);
         const saleRef = doc(db, 'sales', sale.id);
         const cancellationData: Record<string, any> = {
@@ -986,12 +1028,8 @@ export class DataManager {
           });
         }
 
-        batch.commit().catch((e) => {
-          console.error('Error cancelling sale in Firestore batch:', e);
-        });
-      } catch (e) {
-        console.error('Error cancelling sale in Firestore batch:', e);
-      }
+        await batch.commit();
+      });
     }
 
     return true;
@@ -1022,9 +1060,7 @@ export class DataManager {
       if (locationName) {
         presenceData.lastSeenLocationName = locationName;
       }
-      setDoc(doc(db, 'authorized_users', sanitizedEmail), presenceData, { merge: true }).catch((e) => {
-        console.warn('Presence update error in Firestore:', e);
-      });
+      this.runCloudWrite(() => setDoc(doc(db, 'authorized_users', sanitizedEmail), presenceData, { merge: true }));
     }
   }
 
@@ -1054,9 +1090,7 @@ export class DataManager {
     this.notifyAuthorizedUsers(local);
 
     if (db) {
-      setDoc(doc(db, 'authorized_users', userToSave.id), cleanFirestoreData(userToSave)).catch((e) => {
-        console.error('Error saving authorized user to Firestore:', e);
-      });
+      this.runCloudWrite(() => setDoc(doc(db, 'authorized_users', userToSave.id), cleanFirestoreData(userToSave)));
     }
   }
 
@@ -1079,9 +1113,7 @@ export class DataManager {
     this.notifyAuthorizedUsers(filtered);
 
     if (db) {
-      deleteDoc(doc(db, 'authorized_users', sanitizedEmail)).catch((e) => {
-        console.error('Error deleting authorized user from Firestore:', e);
-      });
+      this.runCloudWrite(() => deleteDoc(doc(db, 'authorized_users', sanitizedEmail)));
     }
     return true;
   }
@@ -1128,7 +1160,7 @@ export class DataManager {
     this.notifyPromotions(SAMPLE_PROMOTIONS);
 
     if (db) {
-      try {
+      this.runCloudWrite(async () => {
         const batch = writeBatch(db);
         for (const loc of SAMPLE_LOCATIONS) {
           batch.set(doc(db, 'locations', loc.id), cleanFirestoreData(loc));
@@ -1143,9 +1175,7 @@ export class DataManager {
           batch.set(doc(db, 'promotions', promo.id), cleanFirestoreData(promo));
         }
         await batch.commit();
-      } catch (e) {
-        console.error('Error seeding data to Firestore:', e);
-      }
+      });
     }
   }
 
