@@ -26,6 +26,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenCart, onNavigateToSettings
     activeLocation,
     isOnline,
     isSyncing,
+    pendingSyncCount,
     cloudError,
     retryCloudConnection,
   } = usePOS();
@@ -42,23 +43,34 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenCart, onNavigateToSettings
             {isSyncing ? (
               <div
                 className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-500/15 border border-blue-500/30 text-blue-400 shadow-sm"
-                title="Sincronizando datos con Firebase Firestore..."
+                title={pendingSyncCount > 0 ? `Sincronizando ${pendingSyncCount} cambios pendientes...` : 'Sincronizando datos con Firebase Firestore...'}
               >
                 <RefreshCw className="w-3.5 h-3.5 animate-spin text-blue-400 shrink-0" />
                 <span className="hidden sm:inline text-xs font-semibold text-blue-300">
-                  Sincronizando
+                  {pendingSyncCount > 0 ? `Subiendo (${pendingSyncCount})` : 'Sincronizando'}
                 </span>
               </div>
             ) : !isOnline ? (
               <div
                 className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-400 shadow-sm"
-                title="Sin conexión a internet"
+                title={pendingSyncCount > 0 ? `Modo offline: ${pendingSyncCount} cambios pendientes de sincronizar` : 'Sin conexión a internet'}
               >
                 <WifiOff className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                <span className="hidden sm:inline text-xs font-semibold text-amber-300">
-                  Sin red
+                <span className="text-xs font-semibold text-amber-300">
+                  {pendingSyncCount > 0 ? `${pendingSyncCount} pend.` : 'Sin red'}
                 </span>
               </div>
+            ) : pendingSyncCount > 0 ? (
+              <button
+                onClick={() => retryCloudConnection()}
+                className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-400 transition-colors shadow-sm cursor-pointer"
+                title={`${pendingSyncCount} cambios pendientes de subir a la nube. Haz clic para sincronizar ahora.`}
+              >
+                <RefreshCw className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                <span className="text-xs font-semibold text-amber-300">
+                  {pendingSyncCount} pend.
+                </span>
+              </button>
             ) : cloudError ? (
               <button
                 onClick={() => retryCloudConnection()}

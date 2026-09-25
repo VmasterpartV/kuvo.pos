@@ -22,6 +22,8 @@ export const SettingsView: React.FC = () => {
     logout,
     syncStatus,
     isOnline,
+    pendingSyncCount,
+    retryCloudConnection,
     authorizedUsers,
     onlineUsersCount,
     isSuperAdmin,
@@ -161,7 +163,7 @@ export const SettingsView: React.FC = () => {
         </div>
       )}
 
-      {/* 3. Conexión nube */}
+      {/* 4. Conexión nube */}
       <div className="bg-slate-850 border border-slate-800 rounded-3xl p-4 sm:p-5 flex items-center justify-between shadow-xs">
         <div className="flex items-center gap-2.5">
           <div className="w-9 h-9 rounded-2xl bg-kuvo-blue/30 border border-kuvo-cream/20 flex items-center justify-center text-kuvo-cream">
@@ -169,28 +171,42 @@ export const SettingsView: React.FC = () => {
           </div>
           <div>
             <h3 className="font-bold text-sm text-white">Conexión nube</h3>
-            <p className="text-[11px] text-slate-400">Sincronización con el servidor</p>
+            <p className="text-[11px] text-slate-400">
+              {pendingSyncCount > 0
+                ? `${pendingSyncCount} ${pendingSyncCount === 1 ? 'cambio pendiente' : 'cambios pendientes'} de subir`
+                : 'Sincronización en tiempo real'}
+            </p>
           </div>
         </div>
 
-        <div
-          className={`px-3 py-1.5 rounded-full text-xs font-bold border flex items-center gap-1.5 ${
-            syncStatus === 'online' && isOnline
-              ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-              : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-          }`}
-        >
-          {syncStatus === 'online' && isOnline ? (
-            <>
-              <Wifi className="w-3.5 h-3.5" />
-              <span>En línea</span>
-            </>
-          ) : (
-            <>
-              <WifiOff className="w-3.5 h-3.5" />
-              <span>Desconectado</span>
-            </>
+        <div className="flex items-center gap-2">
+          {pendingSyncCount > 0 && isOnline && (
+            <button
+              onClick={() => retryCloudConnection()}
+              className="px-2.5 py-1 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 text-xs font-bold rounded-full border border-amber-500/30 transition-colors"
+            >
+              Subir ahora
+            </button>
           )}
+          <div
+            className={`px-3 py-1.5 rounded-full text-xs font-bold border flex items-center gap-1.5 ${
+              syncStatus === 'online' && isOnline
+                ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+            }`}
+          >
+            {syncStatus === 'online' && isOnline ? (
+              <>
+                <Wifi className="w-3.5 h-3.5" />
+                <span>En línea</span>
+              </>
+            ) : (
+              <>
+                <WifiOff className="w-3.5 h-3.5" />
+                <span>Desconectado</span>
+              </>
+            )}
+          </div>
         </div>
       </div>
 

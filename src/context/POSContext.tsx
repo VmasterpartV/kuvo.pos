@@ -59,6 +59,7 @@ interface POSContextType {
   syncStatus: SyncStatus;
   isOnline: boolean;
   isSyncing: boolean;
+  pendingSyncCount: number;
   cloudError: string | null;
   usersLoadedFromCloud: boolean;
   retryCloudConnection: () => Promise<void>;
@@ -170,6 +171,7 @@ export const POSProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   const [usersLoadedFromCloud, setUsersLoadedFromCloud] = useState<boolean>(false);
   const [cloudError, setCloudError] = useState<string | null>(null);
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
+  const [pendingSyncCount, setPendingSyncCount] = useState<number>(() => dataManager.getPendingSyncCount());
 
   // Subscribe to real-time firestore connection errors
   useEffect(() => {
@@ -183,6 +185,14 @@ export const POSProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   useEffect(() => {
     const unsub = dataManager.subscribeSync((syncing) => {
       setIsSyncing(syncing);
+    });
+    return () => unsub();
+  }, []);
+
+  // Subscribe to pending sync outbox count
+  useEffect(() => {
+    const unsub = dataManager.subscribePendingCount((count) => {
+      setPendingSyncCount(count);
     });
     return () => unsub();
   }, []);
@@ -255,6 +265,7 @@ export const POSProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       if (getSavedFirebaseConfig()) {
         setSyncStatus('online');
       }
+      dataManager.processSyncOutbox();
     };
     const handleOffline = () => {
       setIsOnline(false);
@@ -334,6 +345,8 @@ export const POSProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     const conn = await testFirestoreConnection();
     if (!conn.ok) {
       setCloudError(conn.message || 'Error al conectar con Firestore.');
+    } else {
+      await dataManager.processSyncOutbox();
     }
   };
 
@@ -712,6 +725,7 @@ export const POSProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     syncStatus,
     isOnline,
     isSyncing,
+    pendingSyncCount,
     cloudError,
     usersLoadedFromCloud,
     retryCloudConnection,
