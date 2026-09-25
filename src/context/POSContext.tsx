@@ -305,12 +305,6 @@ export const POSProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     };
   }, []);
 
-  // Auto-reconcile stock against past un-deducted sales (one-time safe calibration)
-  useEffect(() => {
-    if (!isAdmin || !isOnline || products.length === 0 || sales.length === 0) return;
-    dataManager.reconcileStockWithSalesHistory();
-  }, [isAdmin, isOnline, products.length, sales.length]);
-
   // Tick for calculating online status (re-evaluates every 30s)
   const [nowTick, setNowTick] = useState<number>(() => Date.now());
   useEffect(() => {
