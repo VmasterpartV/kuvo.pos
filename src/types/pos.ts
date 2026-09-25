@@ -91,6 +91,7 @@ export interface Sale {
   status?: 'completed' | 'cancelled';
   cancelledAt?: number;
   cancellationReason?: string;
+  deductedFromStock?: boolean;
   createdAt: number;
 }
 

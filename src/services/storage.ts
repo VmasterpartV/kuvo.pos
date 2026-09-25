@@ -3,6 +3,7 @@ import { getFirebaseFirestore, getSavedFirebaseConfig } from './firebase';
 import {
   collection,
   doc,
+  getDoc,
   setDoc,
   deleteDoc,
   onSnapshot,
@@ -1300,14 +1301,18 @@ export class DataManager {
 
   // Record a Sale
   public async recordSale(sale: Sale): Promise<void> {
+    const saleWithFlag: Sale = {
+      ...sale,
+      deductedFromStock: true,
+    };
     const localSales = getLocalData<Sale[]>(LOCAL_SALES_KEY, []);
-    localSales.unshift(sale);
+    localSales.unshift(saleWithFlag);
     setLocalData(LOCAL_SALES_KEY, localSales);
     this.notifySales(localSales);
 
     const localProducts = getLocalData<Product[]>(LOCAL_PRODUCTS_KEY, []);
     const itemsPayload: { productId: string; quantity: number }[] = [];
-    for (const item of sale.items) {
+    for (const item of saleWithFlag.items) {
       const prod = localProducts.find((p) => p.id === item.productId);
       if (prod && prod.trackStock) {
         prod.stock = Math.max(0, prod.stock - item.quantity);
@@ -1318,7 +1323,7 @@ export class DataManager {
     setLocalData(LOCAL_PRODUCTS_KEY, localProducts);
     this.notifyProducts(localProducts);
 
-    queueSyncEvent('SALE_CREATED', sale.id, { sale, items: itemsPayload });
+    queueSyncEvent('SALE_CREATED', saleWithFlag.id, { sale: saleWithFlag, items: itemsPayload });
     this.notifyPendingCount();
     this.processSyncOutbox();
   }
@@ -1368,6 +1373,129 @@ export class DataManager {
     this.processSyncOutbox();
 
     return true;
+  }
+
+  // Reconcile and calibrate stock against historical non-cancelled sales
+  public async reconcileStockWithSalesHistory(): Promise<{ reconciledSalesCount: number; updatedProductsCount: number } | null> {
+    const db = getFirebaseFirestore();
+    if (!db) return null;
+
+    const LOCAL_RECONCILED_KEY = 'pos_stock_reconciled_v1';
+    if (localStorage.getItem(LOCAL_RECONCILED_KEY) === 'true') {
+      return null;
+    }
+
+    try {
+      const metaRef = doc(db, 'metadata', 'stock_reconciliation_v1');
+      const metaSnap = await getDoc(metaRef);
+      if (metaSnap.exists() && metaSnap.data()?.completed) {
+        localStorage.setItem(LOCAL_RECONCILED_KEY, 'true');
+        return null;
+      }
+
+      const localProducts = getLocalData<Product[]>(LOCAL_PRODUCTS_KEY, []);
+      const localSales = getLocalData<Sale[]>(LOCAL_SALES_KEY, []);
+
+      if (localProducts.length === 0 || localSales.length === 0) {
+        return null;
+      }
+
+      // Filter active sales that have NOT had stock deducted
+      const salesToDeduct = localSales.filter(
+        (s) => s.status !== 'cancelled' && !s.deductedFromStock
+      );
+
+      if (salesToDeduct.length === 0) {
+        localStorage.setItem(LOCAL_RECONCILED_KEY, 'true');
+        await setDoc(metaRef, { completed: true, timestamp: Date.now(), reason: 'no_sales_to_deduct' }, { merge: true });
+        return null;
+      }
+
+      // Calculate total units sold per product across un-deducted sales
+      const unitsSoldMap: Record<string, number> = {};
+      for (const sale of salesToDeduct) {
+        for (const item of (sale.items || [])) {
+          if (item.productId && item.quantity > 0) {
+            unitsSoldMap[item.productId] = (unitsSoldMap[item.productId] || 0) + item.quantity;
+          }
+        }
+      }
+
+      // Prepare batch updates (chunked in 400 ops)
+      const BATCH_SIZE = 400;
+      let currentBatch = writeBatch(db);
+      let opCount = 0;
+      let updatedProductsCount = 0;
+
+      const now = Date.now();
+      for (const prod of localProducts) {
+        if (!prod.trackStock) continue;
+        const soldQty = unitsSoldMap[prod.id] || 0;
+        if (soldQty > 0) {
+          const newStock = Math.max(0, prod.stock - soldQty);
+          prod.stock = newStock;
+          prod.updatedAt = now;
+          updatedProductsCount++;
+
+          const prodRef = doc(db, 'products', prod.id);
+          currentBatch.set(
+            prodRef,
+            {
+              stock: newStock,
+              updatedAt: now,
+            },
+            { merge: true }
+          );
+          opCount++;
+          if (opCount >= BATCH_SIZE) {
+            await currentBatch.commit();
+            currentBatch = writeBatch(db);
+            opCount = 0;
+          }
+        }
+      }
+
+      for (const s of salesToDeduct) {
+        s.deductedFromStock = true;
+        const saleRef = doc(db, 'sales', s.id);
+        currentBatch.set(saleRef, { deductedFromStock: true }, { merge: true });
+        opCount++;
+        if (opCount >= BATCH_SIZE) {
+          await currentBatch.commit();
+          currentBatch = writeBatch(db);
+          opCount = 0;
+        }
+      }
+
+      currentBatch.set(
+        metaRef,
+        {
+          completed: true,
+          reconciledAt: now,
+          salesCount: salesToDeduct.length,
+          updatedProductsCount,
+        },
+        { merge: true }
+      );
+      await currentBatch.commit();
+
+      setLocalData(LOCAL_PRODUCTS_KEY, localProducts);
+      this.notifyProducts(localProducts);
+
+      setLocalData(LOCAL_SALES_KEY, localSales);
+      this.notifySales(localSales);
+
+      localStorage.setItem(LOCAL_RECONCILED_KEY, 'true');
+      console.log(`[Stock Reconciliation] Successfully updated ${updatedProductsCount} products across ${salesToDeduct.length} sales.`);
+
+      return {
+        reconciledSalesCount: salesToDeduct.length,
+        updatedProductsCount,
+      };
+    } catch (err) {
+      console.error('[Stock Reconciliation] Error reconciling stock:', err);
+      return null;
+    }
   }
 
   // Update user presence (heartbeat)
