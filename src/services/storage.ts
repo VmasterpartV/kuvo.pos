@@ -570,10 +570,14 @@ export class DataManager {
 
               for (const item of items) {
                 const prodRef = doc(db, 'products', item.productId);
-                batch.update(prodRef, {
-                  stock: increment(-item.quantity),
-                  updatedAt: Date.now(),
-                });
+                batch.set(
+                  prodRef,
+                  {
+                    stock: increment(-item.quantity),
+                    updatedAt: Date.now(),
+                  },
+                  { merge: true }
+                );
               }
               await batch.commit();
               break;
@@ -589,14 +593,18 @@ export class DataManager {
               if (cancellationReason) {
                 cancelData.cancellationReason = cancellationReason;
               }
-              batch.update(doc(db, 'sales', saleId), cancelData);
+              batch.set(doc(db, 'sales', saleId), cancelData, { merge: true });
 
               for (const item of (items || [])) {
                 const prodRef = doc(db, 'products', item.productId);
-                batch.update(prodRef, {
-                  stock: increment(item.quantity),
-                  updatedAt: Date.now(),
-                });
+                batch.set(
+                  prodRef,
+                  {
+                    stock: increment(item.quantity),
+                    updatedAt: Date.now(),
+                  },
+                  { merge: true }
+                );
               }
               await batch.commit();
               break;
@@ -780,8 +788,11 @@ export class DataManager {
           const localProd = localMap.get(fsProd.id);
           if (!localProd) return fsProd;
 
+          const localUpdated = localProd.updatedAt || 0;
+          const fsUpdated = fsProd.updatedAt || 0;
+
           // If local product has newer updatedAt than Firestore, keep local
-          if (localProd.updatedAt && fsProd.updatedAt && localProd.updatedAt > fsProd.updatedAt) {
+          if (localUpdated > fsUpdated) {
             return localProd;
           }
 
@@ -941,7 +952,7 @@ export class DataManager {
           this.runCloudWrite(async () => {
             const batch = writeBatch(db);
             for (const s of salesToUpdateInDb) {
-              batch.update(doc(db, 'sales', s.id), { folio: s.folio });
+              batch.set(doc(db, 'sales', s.id), { folio: s.folio }, { merge: true });
             }
             const counterRef = doc(db, 'metadata', 'counters');
             batch.set(counterRef, { lastFolioNumber: maxFolioNumber, updatedAt: Date.now() }, { merge: true });
@@ -1142,17 +1153,21 @@ export class DataManager {
   // Save / Update Product
   public async saveProduct(product: Product): Promise<void> {
     removeTombstone('products', product.id);
+    const prodToSave: Product = {
+      ...product,
+      updatedAt: product.updatedAt || Date.now(),
+    };
     const local = getLocalData<Product[]>(LOCAL_PRODUCTS_KEY, []);
-    const idx = local.findIndex((p) => p.id === product.id);
+    const idx = local.findIndex((p) => p.id === prodToSave.id);
     if (idx >= 0) {
-      local[idx] = product;
+      local[idx] = prodToSave;
     } else {
-      local.push(product);
+      local.push(prodToSave);
     }
     setLocalData(LOCAL_PRODUCTS_KEY, local);
     this.notifyProducts(local);
 
-    queueSyncEvent('PRODUCT_SAVED', product.id, product);
+    queueSyncEvent('PRODUCT_SAVED', prodToSave.id, prodToSave);
     this.notifyPendingCount();
     this.processSyncOutbox();
   }
