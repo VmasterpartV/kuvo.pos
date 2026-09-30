@@ -375,15 +375,27 @@ export function setLocalData<T>(key: string, data: T): void {
 /**
  * Sanitizes objects before writing to Firebase Firestore.
  * Firestore strictly throws an uncaught error if ANY property has the value `undefined`.
+ * Recursively cleans objects, nested objects, and arrays.
  */
-export function cleanFirestoreData<T extends Record<string, any>>(obj: T): Record<string, any> {
-  const result: Record<string, any> = {};
-  for (const [key, value] of Object.entries(obj)) {
-    if (value !== undefined) {
-      result[key] = value;
-    }
+export function cleanFirestoreData<T>(input: T): T {
+  if (input === null || input === undefined) {
+    return input;
   }
-  return result;
+  if (Array.isArray(input)) {
+    return input
+      .filter((item) => item !== undefined)
+      .map((item) => cleanFirestoreData(item)) as unknown as T;
+  }
+  if (typeof input === 'object' && !(input instanceof Date)) {
+    const result: Record<string, any> = {};
+    for (const [key, value] of Object.entries(input)) {
+      if (value !== undefined) {
+        result[key] = cleanFirestoreData(value);
+      }
+    }
+    return result as T;
+  }
+  return input;
 }
 
 // Ensure catalog migrations are handled without polluting clean devices with sample data
@@ -909,27 +921,47 @@ export class DataManager {
       (snapshot) => {
         this.notifyFirestoreError(null);
         this.pulseSync();
-        const sales: Sale[] = [];
+        const currentLocal = getLocalData<Sale[]>(LOCAL_SALES_KEY, []);
+        const localMap = new Map(currentLocal.map((s) => [s.id, s]));
+
         const firestoreIds = new Set<string>();
+        const mergedSales: Sale[] = [];
+
         snapshot.forEach((docSnap) => {
-          const s = docSnap.data() as Sale;
-          sales.push(s);
-          firestoreIds.add(s.id);
+          const fsSale = docSnap.data() as Sale;
+          firestoreIds.add(fsSale.id);
+          const localSale = localMap.get(fsSale.id);
+
+          // If locally cancelled and Firestore has not received the cancellation yet, keep local cancelled status
+          if (localSale && localSale.status === 'cancelled' && fsSale.status !== 'cancelled') {
+            mergedSales.push({ ...fsSale, ...localSale });
+          } else {
+            mergedSales.push(fsSale);
+          }
         });
 
-        // Sync local sales not yet in Firestore (made offline)
-        const currentLocal = getLocalData<Sale[]>(LOCAL_SALES_KEY, []);
+        // Sync local sales not yet in Firestore (made offline / pending outbox)
         const unsynced = currentLocal.filter((s) => !firestoreIds.has(s.id));
         for (const s of unsynced) {
-          sales.push(s);
+          mergedSales.push(s);
         }
 
-        // Deduplicate folios if any
-        sales.sort((a, b) => a.createdAt - b.createdAt);
+        // Deduplicate any duplicates by sale ID
+        const seenIds = new Set<string>();
+        const uniqueSales: Sale[] = [];
+        for (const s of mergedSales) {
+          if (!seenIds.has(s.id)) {
+            seenIds.add(s.id);
+            uniqueSales.push(s);
+          }
+        }
+
+        // Deduplicate folios if any collision exists
+        uniqueSales.sort((a, b) => a.createdAt - b.createdAt);
         const seenFolios = new Set<string>();
         let maxFolioNumber = 0;
-        for (const s of sales) {
-          const match = s.folio.match(/(\d+)(?!.*\d)/);
+        for (const s of uniqueSales) {
+          const match = typeof s.folio === 'string' ? s.folio.match(/(\d+)(?!.*\d)/) : null;
           if (match) {
             const num = parseInt(match[1], 10);
             if (!isNaN(num) && num > maxFolioNumber) {
@@ -939,13 +971,15 @@ export class DataManager {
         }
 
         const salesToUpdateInDb: Sale[] = [];
-        for (const s of sales) {
-          if (seenFolios.has(s.folio)) {
+        for (const s of uniqueSales) {
+          if (s.folio && seenFolios.has(s.folio)) {
             maxFolioNumber += 1;
             s.folio = `#T-${maxFolioNumber.toString().padStart(4, '0')}`;
             salesToUpdateInDb.push(s);
           }
-          seenFolios.add(s.folio);
+          if (s.folio) {
+            seenFolios.add(s.folio);
+          }
         }
 
         if (salesToUpdateInDb.length > 0) {
@@ -960,9 +994,9 @@ export class DataManager {
           });
         }
 
-        sales.sort((a, b) => b.createdAt - a.createdAt);
-        setLocalData(LOCAL_SALES_KEY, sales);
-        this.notifySales(sales);
+        uniqueSales.sort((a, b) => b.createdAt - a.createdAt);
+        setLocalData(LOCAL_SALES_KEY, uniqueSales);
+        this.notifySales(uniqueSales);
       },
       (error) => {
         console.warn('Firestore sales error:', error);

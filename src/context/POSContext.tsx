@@ -626,7 +626,6 @@ export const POSProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     };
 
     await dataManager.recordSale(newSale);
-    setSales((prev) => [newSale, ...prev]);
     clearCart();
     return newSale;
   };
