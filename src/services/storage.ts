@@ -972,7 +972,7 @@ export class DataManager {
 
         const salesToUpdateInDb: Sale[] = [];
         for (const s of uniqueSales) {
-          if (s.folio && seenFolios.has(s.folio)) {
+          if (!s.folio || seenFolios.has(s.folio)) {
             maxFolioNumber += 1;
             s.folio = `#T-${maxFolioNumber.toString().padStart(4, '0')}`;
             salesToUpdateInDb.push(s);
@@ -1298,11 +1298,13 @@ export class DataManager {
     const localSales = getLocalData<Sale[]>(LOCAL_SALES_KEY, []);
     let maxKnown = 0;
     for (const s of localSales) {
-      const match = s.folio.match(/(\d+)(?!.*\d)/);
-      if (match) {
-        const num = parseInt(match[1], 10);
-        if (!isNaN(num) && num > maxKnown) {
-          maxKnown = num;
+      if (s && typeof s.folio === 'string') {
+        const match = s.folio.match(/(\d+)(?!.*\d)/);
+        if (match) {
+          const num = parseInt(match[1], 10);
+          if (!isNaN(num) && num > maxKnown) {
+            maxKnown = num;
+          }
         }
       }
     }
@@ -1336,6 +1338,7 @@ export class DataManager {
   public async recordSale(sale: Sale): Promise<void> {
     const saleWithFlag: Sale = {
       ...sale,
+      items: sale.items || [],
       deductedFromStock: true,
     };
     const localSales = getLocalData<Sale[]>(LOCAL_SALES_KEY, []);
@@ -1358,7 +1361,11 @@ export class DataManager {
 
     queueSyncEvent('SALE_CREATED', saleWithFlag.id, { sale: saleWithFlag, items: itemsPayload });
     this.notifyPendingCount();
-    this.processSyncOutbox();
+    try {
+      this.processSyncOutbox();
+    } catch (err) {
+      console.warn('Failed to trigger processSyncOutbox during recordSale:', err);
+    }
   }
 
   // Cancel a Sale (void sale & revert product inventory)
@@ -1384,7 +1391,7 @@ export class DataManager {
     // 2. Revert inventory (increment stock for tracked items)
     const localProducts = getLocalData<Product[]>(LOCAL_PRODUCTS_KEY, []);
     const itemsPayload: { productId: string; quantity: number }[] = [];
-    for (const item of sale.items) {
+    for (const item of (sale.items || [])) {
       const prod = localProducts.find((p) => p.id === item.productId);
       if (prod && prod.trackStock) {
         prod.stock = (prod.stock || 0) + item.quantity;
@@ -1403,7 +1410,11 @@ export class DataManager {
       items: itemsPayload,
     });
     this.notifyPendingCount();
-    this.processSyncOutbox();
+    try {
+      this.processSyncOutbox();
+    } catch (err) {
+      console.warn('Failed to trigger processSyncOutbox during cancelSale:', err);
+    }
 
     return true;
   }

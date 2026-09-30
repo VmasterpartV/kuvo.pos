@@ -85,7 +85,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       onSuccess(finalSale);
     } catch (e) {
       console.error('Checkout error:', e);
-      alert('Ocurrió un error al registrar la venta. Intenta nuevamente.');
+      const msg = e instanceof Error ? e.message : 'Error desconocido';
+      alert(`Ocurrió un error al registrar la venta: ${msg}. Intenta nuevamente.`);
     } finally {
       setIsProcessing(false);
     }
