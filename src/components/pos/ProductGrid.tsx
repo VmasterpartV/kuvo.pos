@@ -2,7 +2,8 @@ import React, { useState, useMemo } from 'react';
 import { usePOS } from '../../context/POSContext';
 import type { Product } from '../../types/pos';
 import { ProductCard } from './ProductCard';
-import { Search, X, ShoppingBag, ArrowRight, Flame, ArrowUpDown } from 'lucide-react';
+import { CustomItemModal } from './CustomItemModal';
+import { Search, X, ShoppingBag, ArrowRight, Flame, ArrowUpDown, Zap } from 'lucide-react';
 
 interface ProductGridProps {
   onOpenCart: () => void;
@@ -28,6 +29,7 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [sortBy, setSortBy] = useState<'bestsellers' | 'name'>('bestsellers');
+  const [isCustomItemOpen, setIsCustomItemOpen] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Quick temporary toast notification
@@ -181,6 +183,17 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
               </>
             )}
           </button>
+
+          {/* Quick Custom Item Button (+ Monto) */}
+          <button
+            type="button"
+            onClick={() => setIsCustomItemOpen(true)}
+            className="flex items-center gap-1.5 px-3 py-2.5 rounded-2xl border border-amber-500/40 text-xs font-black transition-all select-none active:scale-95 cursor-pointer shrink-0 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 shadow-xs"
+            title="Cobro rápido / Personalizado (+ Monto)"
+          >
+            <Zap className="w-3.5 h-3.5 fill-current" />
+            <span>+ Monto</span>
+          </button>
         </div>
 
         {/* Categories Horizontal Scroll */}
@@ -288,6 +301,12 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
         </div>
       )}
 
+      {/* Quick Custom Item Modal */}
+      <CustomItemModal
+        isOpen={isCustomItemOpen}
+        onClose={() => setIsCustomItemOpen(false)}
+        onProceedToCheckout={onProceedToCheckout}
+      />
     </div>
   );
 };
