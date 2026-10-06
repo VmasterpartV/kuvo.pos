@@ -50,9 +50,14 @@ export const PublicCatalogView: React.FC<PublicCatalogViewProps> = ({
     return map;
   }, [categories]);
 
+  // Only products visible in public catalog (showInCatalog !== false)
+  const catalogVisibleProducts = useMemo(() => {
+    return products.filter((p) => p.showInCatalog !== false);
+  }, [products]);
+
   // Filter products based on search query and category
   const filteredProducts = useMemo(() => {
-    return products.filter((p) => {
+    return catalogVisibleProducts.filter((p) => {
       // Category filter
       if (selectedCategoryId !== 'all' && p.categoryId !== selectedCategoryId) {
         return false;
@@ -71,18 +76,18 @@ export const PublicCatalogView: React.FC<PublicCatalogViewProps> = ({
 
       return true;
     });
-  }, [products, selectedCategoryId, searchQuery]);
+  }, [catalogVisibleProducts, selectedCategoryId, searchQuery]);
 
   // Category counts
   const categoryCounts = useMemo(() => {
-    const counts: Record<string, number> = { all: products.length };
-    products.forEach((p) => {
+    const counts: Record<string, number> = { all: catalogVisibleProducts.length };
+    catalogVisibleProducts.forEach((p) => {
       if (p.categoryId) {
         counts[p.categoryId] = (counts[p.categoryId] || 0) + 1;
       }
     });
     return counts;
-  }, [products]);
+  }, [catalogVisibleProducts]);
 
   // Handle image list for a product (fallback to single imageUrl)
   const getProductImages = (product: Product): string[] => {

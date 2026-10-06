@@ -31,6 +31,7 @@ export interface Product {
   imageUrl?: string;
   images?: string[];
   description?: string;
+  showInCatalog?: boolean;
   createdAt: number;
   updatedAt: number;
 }

@@ -39,6 +39,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   const [minStockAlert, setMinStockAlert] = useState('3');
   const [categoryId, setCategoryId] = useState('');
   const [color, setColor] = useState('#3b82f6');
+  const [showInCatalog, setShowInCatalog] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
@@ -59,6 +60,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       setMinStockAlert((productToEdit.minStockAlert ?? 3).toString());
       setCategoryId(productToEdit.categoryId || '');
       setColor(productToEdit.color || '#3b82f6');
+      setShowInCatalog(productToEdit.showInCatalog !== false);
     } else {
       setName('');
       setDescription('');
@@ -70,6 +72,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       setMinStockAlert('3');
       setCategoryId(categories.length > 0 ? categories[0].id : '');
       setColor('#3b82f6');
+      setShowInCatalog(true);
     }
   }, [productToEdit, isOpen, categories]);
 
@@ -161,6 +164,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       if (description.trim()) {
         productData.description = description.trim();
       }
+      productData.showInCatalog = showInCatalog;
 
       await saveProduct(productData);
       onClose();
@@ -312,6 +316,30 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Materiales, cuidados, medidas o detalles del producto..."
                 className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-kuvo-cream resize-none"
+              />
+            </div>
+
+            {/* Visibility in Public Catalog */}
+            <div className="p-3 bg-slate-850 rounded-2xl border border-slate-800 flex items-center justify-between gap-3">
+              <div>
+                <label
+                  htmlFor="showInCatalogCheckbox"
+                  className="text-xs font-bold text-white block cursor-pointer"
+                >
+                  Mostrar en Catálogo Público
+                </label>
+                <span className="text-[10px] text-slate-400">
+                  {showInCatalog
+                    ? 'Visible para clientes en el catálogo digital'
+                    : 'Oculto: no aparecerá en el catálogo público'}
+                </span>
+              </div>
+              <input
+                id="showInCatalogCheckbox"
+                type="checkbox"
+                checked={showInCatalog}
+                onChange={(e) => setShowInCatalog(e.target.checked)}
+                className="w-4 h-4 accent-kuvo-cream rounded cursor-pointer shrink-0"
               />
             </div>
 
