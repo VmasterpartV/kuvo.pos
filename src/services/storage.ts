@@ -1,4 +1,4 @@
-import type { Product, Category, Sale, Location, Promotion, AuthorizedUser } from '../types/pos';
+import type { Product, Category, Sale, Location, Promotion, AuthorizedUser, CalculatorSettings } from '../types/pos';
 import { getFirebaseFirestore, getSavedFirebaseConfig } from './firebase';
 import {
   collection,
@@ -22,6 +22,7 @@ const LOCAL_SALES_KEY = 'pos_local_sales';
 const LOCAL_LOCATIONS_KEY = 'pos_local_locations';
 const LOCAL_PROMOTIONS_KEY = 'pos_local_promotions';
 const LOCAL_AUTHORIZED_USERS_KEY = 'pos_authorized_users';
+const CALCULATOR_SETTINGS_KEY = 'pos_calculator_settings';
 const ACTIVE_LOCATION_KEY = 'pos_active_location_id';
 const CATALOG_VERSION_KEY = 'pos_catalog_version';
 const CURRENT_VERSION = 'v6_multicategory';
@@ -139,6 +140,28 @@ export function getActiveLocationId(): string {
 
 export function setActiveLocationId(id: string): void {
   localStorage.setItem(ACTIVE_LOCATION_KEY, id);
+}
+
+// ----------------- 3D Calculator Settings -----------------
+export const DEFAULT_CALCULATOR_SETTINGS: CalculatorSettings = {
+  electricityKwhCost: 4.0, // $4.00 / kWh
+  printerKw: 0.12, // 0.12 kW -> $0.48 / hora
+  wearPerHour: 1.6, // $1.60 / hora
+  defaultMultiplier: 5.0, // 5x
+  defaultFilamentCostKg: 300, // $300 / kg -> $0.30 / g
+  glueCost: 10, // $10.00 MXN por pegamento
+  keyringCost: 5, // $5.00 MXN por argolla
+  magnetCost: 6, // $6.00 MXN por imán
+  assemblyPerMinuteCost: 1.5, // $1.50 MXN por min de ensamble
+};
+
+export function getCalculatorSettings(): CalculatorSettings {
+  const saved = getLocalData<Partial<CalculatorSettings>>(CALCULATOR_SETTINGS_KEY, {});
+  return { ...DEFAULT_CALCULATOR_SETTINGS, ...saved };
+}
+
+export function saveCalculatorSettings(settings: CalculatorSettings): void {
+  setLocalData(CALCULATOR_SETTINGS_KEY, settings);
 }
 
 // ----------------- Initial Catalog Data -----------------

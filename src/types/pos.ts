@@ -137,3 +137,15 @@ export interface StoredUserSession {
   role?: UserRole;
   lastLoginAt: number;
 }
+
+export interface CalculatorSettings {
+  electricityKwhCost: number; // Cost per kWh (default: $4.00)
+  printerKw: number; // Printer consumption in kW (default: 0.12 kW)
+  wearPerHour: number; // Machine wear/depreciation per hour (default: $1.60)
+  defaultMultiplier: number; // Default markup multiplier (default: 5.0)
+  defaultFilamentCostKg: number; // Default standard filament per kg (default: 300)
+  glueCost: number; // Cost for glue / adhesive usage (default: $10.00)
+  keyringCost: number; // Cost for keyring hardware (default: $5.00)
+  magnetCost: number; // Cost for neodymium magnet (default: $6.00)
+  assemblyPerMinuteCost: number; // Labor cost per minute of assembly/cleanup (default: $1.50)
+}

@@ -3,6 +3,7 @@ import { usePOS } from '../../context/POSContext';
 import { UserManagerModal } from './UserManagerModal';
 import { AnalyticsView } from '../analytics/AnalyticsView';
 import { ShareCatalogModal } from '../catalog/ShareCatalogModal';
+import { CalculatorSettingsModal } from '../calculator/CalculatorSettingsModal';
 import {
   Cloud,
   Wifi,
@@ -15,6 +16,7 @@ import {
   BarChart3,
   QrCode,
   Eye,
+  Calculator,
 } from 'lucide-react';
 
 interface SettingsViewProps {
@@ -40,6 +42,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenPublicCatalog 
   const [isUserManagerOpen, setIsUserManagerOpen] = useState(false);
   const [showAnalytics, setShowAnalytics] = useState(false);
   const [isShareCatalogOpen, setIsShareCatalogOpen] = useState(false);
+  const [isCalculatorSettingsOpen, setIsCalculatorSettingsOpen] = useState(false);
 
   if (showAnalytics) {
     return <AnalyticsView onBack={() => setShowAnalytics(false)} />;
@@ -156,7 +159,29 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenPublicCatalog 
         </div>
       </div>
 
-      {/* 3. Admin Metrics & Analytics */}
+      {/* 3. Tarifas del Cotizador 3D */}
+      <div className="bg-slate-850 border border-slate-800 rounded-3xl p-4 sm:p-5 flex items-center justify-between shadow-xs">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-2xl bg-amber-500/15 border border-amber-500/25 flex items-center justify-center text-amber-400">
+            <Calculator className="w-5 h-5" />
+          </div>
+          <div>
+            <h3 className="font-bold text-sm text-white">Tarifas del Cotizador 3D</h3>
+            <p className="text-[11px] text-slate-400">
+              Luz ($4.00/kWh), Desgaste ($1.60/h), Pegamento ($10), Argollas ($5)...
+            </p>
+          </div>
+        </div>
+
+        <button
+          onClick={() => setIsCalculatorSettingsOpen(true)}
+          className="px-3.5 py-2 bg-slate-800 hover:bg-slate-750 text-slate-200 hover:text-white font-bold text-xs rounded-xl border border-slate-700 shadow-sm transition-all active:scale-95 cursor-pointer"
+        >
+          Editar Tarifas
+        </button>
+      </div>
+
+      {/* 4. Admin Metrics & Analytics */}
       {(isSuperAdmin || isAdmin) && (
         <div className="bg-slate-850 border border-slate-800 rounded-3xl p-4 sm:p-5 flex items-center justify-between shadow-xs">
           <div className="flex items-center gap-3">
@@ -270,6 +295,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenPublicCatalog 
         isOpen={isShareCatalogOpen}
         onClose={() => setIsShareCatalogOpen(false)}
         onOpenCatalog={onOpenPublicCatalog}
+      />
+
+      {/* Calculator Settings Modal */}
+      <CalculatorSettingsModal
+        isOpen={isCalculatorSettingsOpen}
+        onClose={() => setIsCalculatorSettingsOpen(false)}
       />
     </div>
   );

@@ -12,6 +12,7 @@ import { ProductList } from './components/inventory/ProductList';
 import { SalesHistory } from './components/sales/SalesHistory';
 import { SettingsView } from './components/settings/SettingsView';
 import { PublicCatalogView } from './components/catalog/PublicCatalogView';
+import { CalculatorView } from './components/calculator/CalculatorView';
 import type { Sale } from './types/pos';
 import { RefreshCw } from 'lucide-react';
 
@@ -105,6 +106,9 @@ const MainApp: React.FC = () => {
         )}
         {activeTab === 'inventory' && (
           <ProductList onOpenPublicCatalog={() => setIsCatalogOpen(true)} />
+        )}
+        {activeTab === 'calculator' && (
+          <CalculatorView onNavigateToPos={() => setActiveTab('pos')} />
         )}
         {activeTab === 'sales' && <SalesHistory onNavigateToPos={() => setActiveTab('pos')} />}
         {activeTab === 'settings' && <SettingsView onOpenPublicCatalog={() => setIsCatalogOpen(true)} />}
