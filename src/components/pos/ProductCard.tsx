@@ -29,8 +29,6 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       className={`p-2.5 sm:p-3 bg-slate-850 border rounded-2xl flex items-center justify-between gap-3 shadow-sm transition-all select-none cursor-pointer ${
         cartQuantity > 0
           ? 'border-kuvo-cream/40 bg-slate-850 hover:bg-slate-800 shadow-md shadow-kuvo-blue/20'
-          : isOutOfStock
-          ? 'border-amber-500/30 hover:border-amber-500/60 hover:bg-slate-800 active:scale-[0.99]'
           : 'border-slate-800 hover:border-slate-700 hover:bg-slate-800/80 active:scale-[0.99]'
       }`}
       style={{
@@ -70,15 +68,14 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             <span
               className={`text-[10px] font-semibold px-1.5 py-0.5 rounded flex items-center gap-0.5 ${
                 isOutOfStock
-                  ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                  ? 'bg-rose-500/15 text-rose-400 border border-rose-500/30'
                   : isLowStock
                   ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
                   : 'text-slate-400'
               }`}
-              title={isOutOfStock ? 'Stock registrado en 0. Puedes venderlo de todos modos.' : undefined}
             >
               {(isLowStock || isOutOfStock) && <AlertTriangle className="w-2.5 h-2.5" />}
-              {isOutOfStock ? '0 stock (Permitido vender)' : `${product.stock} disp.`}
+              {isOutOfStock ? 'Agotado' : `${product.stock} disp.`}
             </span>
           )}
         </div>
@@ -110,14 +107,6 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             >
               <Plus className="w-3.5 h-3.5 stroke-[3]" />
             </button>
-          </div>
-        ) : isOutOfStock ? (
-          <div
-            className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 transition-colors shadow-xs"
-            title="Producto sin stock registrado. Toca para vender."
-          >
-            <Plus className="w-3.5 h-3.5 stroke-[3]" />
-            <span className="text-[10px] font-bold">Vender</span>
           </div>
         ) : (
           <div className="w-8 h-8 rounded-xl flex items-center justify-center bg-kuvo-blue/50 border border-kuvo-cream/30 text-kuvo-cream hover:bg-kuvo-cream hover:text-kuvo-blue transition-colors shadow-sm">
