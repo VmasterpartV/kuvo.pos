@@ -9,14 +9,20 @@ import {
   Download,
   QrCode,
   Sparkles,
+  Eye,
 } from 'lucide-react';
 
 interface ShareCatalogModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onOpenCatalog?: () => void;
 }
 
-export const ShareCatalogModal: React.FC<ShareCatalogModalProps> = ({ isOpen, onClose }) => {
+export const ShareCatalogModal: React.FC<ShareCatalogModalProps> = ({
+  isOpen,
+  onClose,
+  onOpenCatalog,
+}) => {
   const [qrUrl, setQrUrl] = useState<string>('');
   const [copied, setCopied] = useState(false);
   const [canShare, setCanShare] = useState(false);
@@ -176,15 +182,28 @@ export const ShareCatalogModal: React.FC<ShareCatalogModalProps> = ({ isOpen, on
             </a>
           )}
 
-          <a
-            href={catalogUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="py-2.5 px-3 bg-slate-800 hover:bg-slate-750 text-slate-200 hover:text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 border border-slate-700 transition-colors cursor-pointer"
-          >
-            <ExternalLink className="w-3.5 h-3.5" />
-            <span>Abrir Vista</span>
-          </a>
+          {onOpenCatalog ? (
+            <button
+              onClick={() => {
+                onClose();
+                onOpenCatalog();
+              }}
+              className="py-2.5 px-3 bg-kuvo-cream hover:bg-white text-kuvo-blue font-black rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-md active:scale-95"
+            >
+              <Eye className="w-3.5 h-3.5 stroke-[2.5]" />
+              <span>Ver Catálogo</span>
+            </button>
+          ) : (
+            <a
+              href={catalogUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="py-2.5 px-3 bg-slate-800 hover:bg-slate-750 text-slate-200 hover:text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 border border-slate-700 transition-colors cursor-pointer"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              <span>Abrir Vista</span>
+            </a>
+          )}
         </div>
       </div>
     </div>

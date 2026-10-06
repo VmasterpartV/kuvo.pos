@@ -14,7 +14,7 @@ import {
   Shield,
   BarChart3,
   QrCode,
-  ExternalLink,
+  Eye,
 } from 'lucide-react';
 
 interface SettingsViewProps {
@@ -115,7 +115,48 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenPublicCatalog 
         </p>
       </div>
 
-      {/* 2. Admin Metrics & Analytics */}
+      {/* 2. Catálogo Digital para Clientes */}
+      <div className="bg-slate-850 border border-kuvo-cream/20 rounded-3xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-md bg-gradient-to-r from-kuvo-blue/30 via-slate-850 to-slate-850">
+        <div className="flex items-center gap-3">
+          <div className="w-11 h-11 rounded-2xl bg-kuvo-blue border border-kuvo-cream/30 flex items-center justify-center text-kuvo-cream shrink-0 shadow-sm">
+            <QrCode className="w-6 h-6 stroke-[2.2]" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h3 className="font-bold text-sm text-white">Catálogo Digital para Clientes</h3>
+              <span className="text-[9px] font-black text-kuvo-cream bg-kuvo-blue border border-kuvo-cream/30 px-2 py-0.2 rounded-full uppercase tracking-wider">
+                Público
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-400 mt-0.5">
+              Tus clientes pueden ver fotos, descripciones y precios sin ver tu stock ni costos.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
+          {onOpenPublicCatalog && (
+            <button
+              onClick={onOpenPublicCatalog}
+              className="px-3.5 py-2 bg-slate-800 hover:bg-slate-750 text-slate-200 hover:text-white font-bold text-xs rounded-xl border border-slate-700 transition-all flex items-center gap-1.5 shadow-xs cursor-pointer active:scale-95"
+              title="Abrir y navegar el catálogo público"
+            >
+              <Eye className="w-3.5 h-3.5 text-kuvo-cream stroke-[2.2]" />
+              <span>Ver Catálogo</span>
+            </button>
+          )}
+          <button
+            onClick={() => setIsShareCatalogOpen(true)}
+            className="px-4 py-2 bg-kuvo-cream hover:bg-white text-kuvo-blue font-black text-xs rounded-xl shadow-md shadow-kuvo-cream/15 transition-all active:scale-95 flex items-center gap-1.5 cursor-pointer"
+            title="Compartir link o código QR"
+          >
+            <QrCode className="w-3.5 h-3.5 stroke-[2.5]" />
+            <span>Compartir</span>
+          </button>
+        </div>
+      </div>
+
+      {/* 3. Admin Metrics & Analytics */}
       {(isSuperAdmin || isAdmin) && (
         <div className="bg-slate-850 border border-slate-800 rounded-3xl p-4 sm:p-5 flex items-center justify-between shadow-xs">
           <div className="flex items-center gap-3">
@@ -218,40 +259,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenPublicCatalog 
         </div>
       </div>
 
-      {/* 5. Catálogo Público para Clientes */}
-      <div className="bg-slate-850 border border-slate-800 rounded-3xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-kuvo-blue/40 border border-kuvo-cream/25 flex items-center justify-center text-kuvo-cream shrink-0">
-            <QrCode className="w-5 h-5 stroke-[2.2]" />
-          </div>
-          <div>
-            <h3 className="font-bold text-sm text-white">Catálogo Digital para Clientes</h3>
-            <p className="text-[11px] text-slate-400">
-              Comparte el enlace o código QR para que los clientes vean fotos y descripciones sin ver stock ni costos.
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
-          {onOpenPublicCatalog && (
-            <button
-              onClick={onOpenPublicCatalog}
-              className="px-3 py-2 bg-slate-800 hover:bg-slate-750 text-slate-300 hover:text-white font-bold text-xs rounded-xl border border-slate-700 transition-colors flex items-center gap-1.5 cursor-pointer"
-            >
-              <ExternalLink className="w-3.5 h-3.5" />
-              <span>Ver Vista</span>
-            </button>
-          )}
-          <button
-            onClick={() => setIsShareCatalogOpen(true)}
-            className="px-3.5 py-2 bg-kuvo-cream hover:bg-white text-kuvo-blue font-bold text-xs rounded-xl shadow-sm transition-all active:scale-95 flex items-center gap-1.5 cursor-pointer"
-          >
-            <QrCode className="w-3.5 h-3.5 stroke-[2.5]" />
-            <span>Compartir Catálogo</span>
-          </button>
-        </div>
-      </div>
-
       {/* User Manager Modal */}
       <UserManagerModal
         isOpen={isUserManagerOpen}
@@ -262,6 +269,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenPublicCatalog 
       <ShareCatalogModal
         isOpen={isShareCatalogOpen}
         onClose={() => setIsShareCatalogOpen(false)}
+        onOpenCatalog={onOpenPublicCatalog}
       />
     </div>
   );

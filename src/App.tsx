@@ -103,7 +103,9 @@ const MainApp: React.FC = () => {
             onProceedToCheckout={() => setIsCheckoutOpen(true)}
           />
         )}
-        {activeTab === 'inventory' && <ProductList />}
+        {activeTab === 'inventory' && (
+          <ProductList onOpenPublicCatalog={() => setIsCatalogOpen(true)} />
+        )}
         {activeTab === 'sales' && <SalesHistory onNavigateToPos={() => setActiveTab('pos')} />}
         {activeTab === 'settings' && <SettingsView onOpenPublicCatalog={() => setIsCatalogOpen(true)} />}
       </main>

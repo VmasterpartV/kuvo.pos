@@ -15,9 +15,15 @@ import {
   X,
   BadgePercent,
   Share2,
+  Eye,
+  QrCode,
 } from 'lucide-react';
 
-export const ProductList: React.FC = () => {
+interface ProductListProps {
+  onOpenPublicCatalog?: () => void;
+}
+
+export const ProductList: React.FC<ProductListProps> = ({ onOpenPublicCatalog }) => {
   const { products, categories, saveProduct } = usePOS();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -94,6 +100,48 @@ export const ProductList: React.FC = () => {
 
   return (
     <div className="flex flex-col h-full pb-[calc(7rem+env(safe-area-inset-bottom,0px))] max-w-7xl mx-auto w-full px-3 py-3 space-y-3">
+      {/* Public Catalog Header Banner */}
+      <div className="bg-slate-850 border border-kuvo-cream/20 rounded-2xl p-3 sm:p-4 flex items-center justify-between gap-3 shadow-md bg-gradient-to-r from-kuvo-blue/40 via-slate-850 to-slate-850">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-2xl bg-kuvo-blue border border-kuvo-cream/25 flex items-center justify-center text-kuvo-cream shadow-sm shrink-0">
+            <QrCode className="w-5 h-5 stroke-[2.2]" />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <h3 className="font-bold text-xs sm:text-sm text-white truncate">Catálogo Digital para Clientes</h3>
+              <span className="text-[9px] font-black text-kuvo-cream bg-kuvo-blue/90 border border-kuvo-cream/30 px-1.5 py-0.2 rounded-full uppercase tracking-wider">
+                Público
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-400 truncate">
+              Comparte el enlace o código QR para que tus clientes vean fotos y precios sin ver stock.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          {onOpenPublicCatalog && (
+            <button
+              onClick={onOpenPublicCatalog}
+              className="px-3 py-1.5 sm:px-3.5 sm:py-2 bg-slate-800 hover:bg-slate-750 text-slate-200 hover:text-white font-bold text-xs rounded-xl border border-slate-700 transition-all flex items-center gap-1.5 shadow-xs cursor-pointer active:scale-95"
+              title="Ver cómo ven el catálogo tus clientes"
+            >
+              <Eye className="w-3.5 h-3.5 text-kuvo-cream stroke-[2.2]" />
+              <span className="whitespace-nowrap">Ver Catálogo</span>
+            </button>
+          )}
+
+          <button
+            onClick={() => setIsShareModalOpen(true)}
+            className="px-3 py-1.5 sm:px-3.5 sm:py-2 bg-kuvo-cream hover:bg-white text-kuvo-blue font-black text-xs rounded-xl shadow-md shadow-kuvo-cream/15 transition-all flex items-center gap-1.5 cursor-pointer active:scale-95"
+            title="Compartir link y código QR"
+          >
+            <Share2 className="w-3.5 h-3.5 stroke-[2.5]" />
+            <span className="whitespace-nowrap">Compartir</span>
+          </button>
+        </div>
+      </div>
+
       {/* Top Banner Stats */}
       <div className="grid grid-cols-3 gap-2">
         <div className="p-3 bg-slate-850 border border-slate-800 rounded-2xl">
@@ -349,6 +397,7 @@ export const ProductList: React.FC = () => {
       <ShareCatalogModal
         isOpen={isShareModalOpen}
         onClose={() => setIsShareModalOpen(false)}
+        onOpenCatalog={onOpenPublicCatalog}
       />
     </div>
   );
