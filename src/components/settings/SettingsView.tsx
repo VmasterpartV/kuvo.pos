@@ -4,6 +4,7 @@ import { UserManagerModal } from './UserManagerModal';
 import { AnalyticsView } from '../analytics/AnalyticsView';
 import { ShareCatalogModal } from '../catalog/ShareCatalogModal';
 import { CalculatorSettingsModal } from '../calculator/CalculatorSettingsModal';
+import { useUpdate } from '../../context/UpdateContext';
 import {
   Cloud,
   Wifi,
@@ -17,6 +18,8 @@ import {
   QrCode,
   Eye,
   Calculator,
+  Sparkles,
+  RefreshCw,
 } from 'lucide-react';
 
 interface SettingsViewProps {
@@ -39,10 +42,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenPublicCatalog 
     isAdmin,
   } = usePOS();
 
+  const { hasUpdateWaiting, isChecking, isUpdating, checkForUpdates, openPrompt } = useUpdate();
+  const [updateToast, setUpdateToast] = useState<string | null>(null);
+
   const [isUserManagerOpen, setIsUserManagerOpen] = useState(false);
   const [showAnalytics, setShowAnalytics] = useState(false);
   const [isShareCatalogOpen, setIsShareCatalogOpen] = useState(false);
   const [isCalculatorSettingsOpen, setIsCalculatorSettingsOpen] = useState(false);
+
+  const handleCheckUpdate = async () => {
+    const hasUpdate = await checkForUpdates();
+    if (hasUpdate) {
+      openPrompt();
+    } else {
+      setUpdateToast('KUVO está en su versión más reciente');
+      setTimeout(() => setUpdateToast(null), 3500);
+    }
+  };
 
   if (showAnalytics) {
     return <AnalyticsView onBack={() => setShowAnalytics(false)} />;
@@ -282,6 +298,56 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenPublicCatalog 
             )}
           </div>
         </div>
+      </div>
+
+      {/* 5. Actualizaciones de la App (PWA) */}
+      <div className="bg-slate-850 border border-slate-800 rounded-3xl p-4 sm:p-5 flex items-center justify-between shadow-xs">
+        <div className="flex items-center gap-3">
+          <div
+            className={`w-10 h-10 rounded-2xl flex items-center justify-center border ${
+              hasUpdateWaiting
+                ? 'bg-amber-500/15 border-amber-500/30 text-amber-400'
+                : 'bg-kuvo-blue/30 border-kuvo-cream/20 text-kuvo-cream'
+            }`}
+          >
+            <Sparkles className={`w-5 h-5 ${hasUpdateWaiting ? 'animate-pulse' : ''}`} />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h3 className="font-bold text-sm text-white">Actualizaciones de la App</h3>
+              {hasUpdateWaiting && (
+                <span className="text-[9px] font-black text-amber-300 bg-amber-500/20 border border-amber-500/40 px-1.5 py-0.5 rounded-full uppercase tracking-wider animate-pulse">
+                  ¡Disponible!
+                </span>
+              )}
+            </div>
+            <p className="text-[11px] text-slate-400">
+              {hasUpdateWaiting
+                ? 'Nueva versión lista para instalar sin cerrar'
+                : updateToast || 'KUVO PWA • Instalada y actualizada'}
+            </p>
+          </div>
+        </div>
+
+        {hasUpdateWaiting ? (
+          <button
+            onClick={openPrompt}
+            disabled={isUpdating}
+            className="px-3.5 py-2 bg-kuvo-cream hover:bg-white text-kuvo-blue font-black text-xs rounded-xl shadow-md shadow-kuvo-cream/20 transition-all active:scale-95 cursor-pointer flex items-center gap-1.5"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Actualizar</span>
+          </button>
+        ) : (
+          <button
+            onClick={handleCheckUpdate}
+            disabled={isChecking}
+            className="px-3.5 py-2 bg-slate-800 hover:bg-slate-750 text-slate-200 hover:text-white font-bold text-xs rounded-xl border border-slate-700 shadow-sm transition-all active:scale-95 cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isChecking ? 'animate-spin' : ''}`} />
+            <span>{isChecking ? 'Buscando...' : 'Buscar'}</span>
+          </button>
+        )}
       </div>
 
       {/* User Manager Modal */}

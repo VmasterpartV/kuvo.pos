@@ -10,7 +10,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt',
       includeAssets: ['favicon.png', 'favicon.svg', 'apple-touch-icon.png', 'brand-logo.png', 'icon-192.png', 'icon-512.png'],
       manifest: {
         name: 'KUVO',

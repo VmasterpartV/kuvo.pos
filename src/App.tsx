@@ -13,6 +13,8 @@ import { SalesHistory } from './components/sales/SalesHistory';
 import { SettingsView } from './components/settings/SettingsView';
 import { PublicCatalogView } from './components/catalog/PublicCatalogView';
 import { CalculatorView } from './components/calculator/CalculatorView';
+import { UpdateProvider } from './context/UpdateContext';
+import { UpdatePromptModal } from './components/common/UpdatePromptModal';
 import type { Sale } from './types/pos';
 import { RefreshCw } from 'lucide-react';
 
@@ -144,9 +146,12 @@ const MainApp: React.FC = () => {
 
 export function App() {
   return (
-    <POSProvider>
-      <MainApp />
-    </POSProvider>
+    <UpdateProvider>
+      <POSProvider>
+        <MainApp />
+        <UpdatePromptModal />
+      </POSProvider>
+    </UpdateProvider>
   );
 }
 
