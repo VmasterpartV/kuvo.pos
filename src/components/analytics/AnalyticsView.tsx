@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { usePOS } from '../../context/POSContext';
+import { calculateSaleItemRevenues } from '../../utils/salesCalculations';
 import {
   ArrowLeft,
   MapPin,
@@ -23,6 +24,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ onBack }) => {
     sales,
     products,
     locations,
+    promotions,
     isAdmin,
     isSuperAdmin,
   } = usePOS();
@@ -109,6 +111,23 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ onBack }) => {
     return { totalRevenue, ticketsCount, avgTicket };
   }, [filteredSales]);
 
+  // Fast lookup maps for products and promotions
+  const productsMap = useMemo(() => {
+    const map = new Map<string, typeof products[0]>();
+    for (const p of products) {
+      map.set(p.id, p);
+    }
+    return map;
+  }, [products]);
+
+  const promotionsMap = useMemo(() => {
+    const map = new Map<string, typeof promotions[0]>();
+    for (const p of promotions) {
+      map.set(p.id, p);
+    }
+    return map;
+  }, [promotions]);
+
   // 4. Per-Product Aggregations in Period
   const productSalesStats = useMemo(() => {
     const stats: Record<
@@ -123,6 +142,8 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ onBack }) => {
 
     // Accumulate from filtered sales
     for (const sale of filteredSales) {
+      const saleItemRevenues = calculateSaleItemRevenues(sale, productsMap, promotionsMap);
+
       for (const item of sale.items) {
         if (!stats[item.productId]) {
           // If deleted product, create placeholder
@@ -142,12 +163,18 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ onBack }) => {
           };
         }
         stats[item.productId].unitsSold += item.quantity;
-        stats[item.productId].revenue += item.subtotal;
       }
+
+      // Add effective promotional revenue generated in this sale
+      saleItemRevenues.forEach((rev, productId) => {
+        if (stats[productId]) {
+          stats[productId].revenue += rev;
+        }
+      });
     }
 
     return stats;
-  }, [products, filteredSales]);
+  }, [products, filteredSales, productsMap, promotionsMap]);
 
   // 5. Stock Burn Rate & Production Guidance
   const productionGuidance = useMemo(() => {

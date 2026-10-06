@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { usePOS } from '../../context/POSContext';
-import type { Sale, PaymentMethod } from '../../types/pos';
+import type { Sale, PaymentMethod, Product, Promotion } from '../../types/pos';
 import { ReceiptModal } from '../pos/ReceiptModal';
 import {
   ReceiptText,
@@ -67,12 +67,14 @@ function getEndOfYear(d: Date): number {
   return res.getTime();
 }
 
+import { calculateSaleItemRevenues } from '../../utils/salesCalculations';
+
 interface SalesHistoryProps {
   onNavigateToPos?: () => void;
 }
 
 export const SalesHistory: React.FC<SalesHistoryProps> = ({ onNavigateToPos }) => {
-  const { sales, locations, products } = usePOS();
+  const { sales, locations, products, promotions } = usePOS();
 
   const [periodType, setPeriodType] = useState<PeriodType>('day');
   const [currentDate, setCurrentDate] = useState<Date>(() => new Date());
@@ -80,6 +82,23 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ onNavigateToPos }) =
   const [selectedLocation, setSelectedLocation] = useState<string>('all');
   const [selectedSale, setSelectedSale] = useState<Sale | null>(null);
   const [viewMode, setViewMode] = useState<'tickets' | 'products'>('tickets');
+
+  // Fast lookups for products and promotions
+  const productsMap = useMemo(() => {
+    const map = new Map<string, Product>();
+    for (const p of products) {
+      map.set(p.id, p);
+    }
+    return map;
+  }, [products]);
+
+  const promotionsMap = useMemo(() => {
+    const map = new Map<string, Promotion>();
+    for (const p of promotions) {
+      map.set(p.id, p);
+    }
+    return map;
+  }, [promotions]);
 
   // Method icon / label helpers
   const paymentDetails: Record<
@@ -241,7 +260,7 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ onNavigateToPos }) =
     return { totalRevenue, totalDiscounts, activeCount, cancelledCount, count: filteredSales.length, avgTicket };
   }, [filteredSales]);
 
-  // Aggregated units sold and revenue per product in filtered sales
+  // Aggregated units sold and revenue per product in filtered sales (considering promotions and discounts!)
   const productBreakdown = useMemo(() => {
     const map = new Map<
       string,
@@ -259,27 +278,46 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ onNavigateToPos }) =
 
     for (const sale of filteredSales) {
       if (sale.status === 'cancelled') continue;
+
+      // Calculate effective item revenue distributing automatic promos (like 3x100) and discounts
+      const saleItemRevenues = calculateSaleItemRevenues(sale, productsMap, promotionsMap);
+
+      // Aggregate units per product in this sale
+      const saleItemUnits = new Map<string, { qty: number; name: string; price: number }>();
       for (const item of sale.items) {
         const qty = Number(item.quantity) || 1;
         totalUnits += qty;
-        const revenue = Number(item.total) || Number(item.subtotal) || 0;
-
-        const existing = map.get(item.productId);
-        if (existing) {
-          existing.unitsSold += qty;
-          existing.totalRevenue += revenue;
+        const current = saleItemUnits.get(item.productId);
+        if (current) {
+          current.qty += qty;
         } else {
-          const prod = products.find((p) => p.id === item.productId);
-          map.set(item.productId, {
-            productId: item.productId,
-            productName: item.productName || prod?.name || 'Producto',
-            unitsSold: qty,
-            totalRevenue: revenue,
-            imageUrl: prod?.imageUrl,
+          saleItemUnits.set(item.productId, {
+            qty,
+            name: item.productName,
             price: item.price,
           });
         }
       }
+
+      // Add each product's effective revenue from this sale to the map
+      saleItemUnits.forEach((info, productId) => {
+        const effectiveRevenue = saleItemRevenues.get(productId) || 0;
+        const existing = map.get(productId);
+        if (existing) {
+          existing.unitsSold += info.qty;
+          existing.totalRevenue += effectiveRevenue;
+        } else {
+          const prod = productsMap.get(productId);
+          map.set(productId, {
+            productId,
+            productName: info.name || prod?.name || 'Producto',
+            unitsSold: info.qty,
+            totalRevenue: effectiveRevenue,
+            imageUrl: prod?.imageUrl,
+            price: info.price,
+          });
+        }
+      });
     }
 
     const list = Array.from(map.values()).sort((a, b) => {
@@ -290,7 +328,7 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ onNavigateToPos }) =
     });
 
     return { list, totalUnits };
-  }, [filteredSales, products]);
+  }, [filteredSales, productsMap, promotionsMap]);
 
   // Group tickets by date string
   const groupedSales = useMemo(() => {
