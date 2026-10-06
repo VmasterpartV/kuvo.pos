@@ -13,6 +13,8 @@ import {
   MapPin,
   Calendar,
   Ban,
+  Package,
+  Flame,
 } from 'lucide-react';
 
 type PeriodType = 'day' | 'week' | 'month' | 'year' | 'all';
@@ -70,13 +72,14 @@ interface SalesHistoryProps {
 }
 
 export const SalesHistory: React.FC<SalesHistoryProps> = ({ onNavigateToPos }) => {
-  const { sales, locations } = usePOS();
+  const { sales, locations, products } = usePOS();
 
   const [periodType, setPeriodType] = useState<PeriodType>('day');
   const [currentDate, setCurrentDate] = useState<Date>(() => new Date());
   const [selectedMethod, setSelectedMethod] = useState<string>('all');
   const [selectedLocation, setSelectedLocation] = useState<string>('all');
   const [selectedSale, setSelectedSale] = useState<Sale | null>(null);
+  const [viewMode, setViewMode] = useState<'tickets' | 'products'>('tickets');
 
   // Method icon / label helpers
   const paymentDetails: Record<
@@ -238,6 +241,57 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ onNavigateToPos }) =
     return { totalRevenue, totalDiscounts, activeCount, cancelledCount, count: filteredSales.length, avgTicket };
   }, [filteredSales]);
 
+  // Aggregated units sold and revenue per product in filtered sales
+  const productBreakdown = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        productId: string;
+        productName: string;
+        unitsSold: number;
+        totalRevenue: number;
+        imageUrl?: string;
+        price: number;
+      }
+    >();
+
+    let totalUnits = 0;
+
+    for (const sale of filteredSales) {
+      if (sale.status === 'cancelled') continue;
+      for (const item of sale.items) {
+        const qty = Number(item.quantity) || 1;
+        totalUnits += qty;
+        const revenue = Number(item.total) || Number(item.subtotal) || 0;
+
+        const existing = map.get(item.productId);
+        if (existing) {
+          existing.unitsSold += qty;
+          existing.totalRevenue += revenue;
+        } else {
+          const prod = products.find((p) => p.id === item.productId);
+          map.set(item.productId, {
+            productId: item.productId,
+            productName: item.productName || prod?.name || 'Producto',
+            unitsSold: qty,
+            totalRevenue: revenue,
+            imageUrl: prod?.imageUrl,
+            price: item.price,
+          });
+        }
+      }
+    }
+
+    const list = Array.from(map.values()).sort((a, b) => {
+      if (b.unitsSold !== a.unitsSold) {
+        return b.unitsSold - a.unitsSold; // Most units sold first
+      }
+      return b.totalRevenue - a.totalRevenue;
+    });
+
+    return { list, totalUnits };
+  }, [filteredSales, products]);
+
   // Group tickets by date string
   const groupedSales = useMemo(() => {
     const groups: { dateLabel: string; sales: Sale[] }[] = [];
@@ -265,14 +319,23 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ onNavigateToPos }) =
 
   return (
     <div className="flex flex-col h-full pb-[calc(7rem+env(safe-area-inset-bottom,0px))] max-w-7xl mx-auto w-full px-3 py-3 space-y-3">
-      {/* Top Banner Stats */}
-      <div className="grid grid-cols-3 gap-2">
+      {/* Top Banner Stats (4 items, responsive 2x2 on mobile, 4 in a row on desktop) */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         <div className="p-3 bg-slate-850 border border-slate-800 rounded-2xl">
           <span className="text-[10px] text-slate-400 font-semibold block uppercase">
             Ingresos Totales
           </span>
           <span className="text-lg sm:text-xl font-bold text-emerald-400 tabular-nums">
             ${summary.totalRevenue.toLocaleString('es-MX', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
+          </span>
+        </div>
+
+        <div className="p-3 bg-slate-850 border border-slate-800 rounded-2xl">
+          <span className="text-[10px] text-kuvo-cream font-semibold block uppercase">
+            Piezas Vendidas
+          </span>
+          <span className="text-lg sm:text-xl font-bold text-kuvo-cream tabular-nums">
+            {productBreakdown.totalUnits} {productBreakdown.totalUnits === 1 ? 'ud' : 'uds'}
           </span>
         </div>
 
@@ -399,8 +462,135 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ onNavigateToPos }) =
         </div>
       </div>
 
-      {/* Grouped Sales List by Day */}
-      <div className="space-y-4">
+      {/* View Switcher: Tickets vs Por Producto */}
+      <div className="flex p-1 bg-slate-850 border border-slate-800 rounded-2xl gap-1 shadow-xs">
+        <button
+          type="button"
+          onClick={() => setViewMode('tickets')}
+          className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 select-none active:scale-95 cursor-pointer ${
+            viewMode === 'tickets'
+              ? 'bg-kuvo-cream text-kuvo-blue shadow-sm font-black'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800'
+          }`}
+        >
+          <ReceiptText className="w-3.5 h-3.5" />
+          <span>Tickets ({summary.activeCount})</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setViewMode('products')}
+          className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 select-none active:scale-95 cursor-pointer ${
+            viewMode === 'products'
+              ? 'bg-kuvo-cream text-kuvo-blue shadow-sm font-black'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800'
+          }`}
+        >
+          <Package className="w-3.5 h-3.5" />
+          <span>Por Producto ({productBreakdown.totalUnits} uds)</span>
+        </button>
+      </div>
+
+      {viewMode === 'products' ? (
+        /* Breakdown by Product View */
+        <div className="space-y-3">
+          {productBreakdown.list.length === 0 ? (
+            <div className="text-center py-12 text-slate-500 text-xs bg-slate-850/40 rounded-2xl border border-slate-800">
+              No se registraron productos vendidos con los filtros seleccionados.
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between px-1 text-xs text-slate-400 font-semibold">
+                <span>{productBreakdown.list.length} {productBreakdown.list.length === 1 ? 'producto vendido' : 'productos vendidos'}</span>
+                <span>{productBreakdown.totalUnits} {productBreakdown.totalUnits === 1 ? 'pieza en total' : 'piezas en total'}</span>
+              </div>
+
+              {productBreakdown.list.map((item, index) => {
+                const maxUnits = productBreakdown.list[0]?.unitsSold || 1;
+                const percentage = Math.max(8, Math.round((item.unitsSold / maxUnits) * 100));
+
+                return (
+                  <div
+                    key={item.productId}
+                    className="p-3 bg-slate-850 border border-slate-800 rounded-2xl flex items-center justify-between gap-3 shadow-sm hover:border-slate-750 transition-all"
+                  >
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      {/* Ranking badge */}
+                      <span className="w-5 text-center text-xs font-black text-slate-500 shrink-0">
+                        #{index + 1}
+                      </span>
+
+                      {/* Thumbnail or placeholder */}
+                      {item.imageUrl ? (
+                        <img
+                          src={item.imageUrl}
+                          alt={item.productName}
+                          className="w-11 h-11 aspect-square rounded-xl object-cover bg-slate-900 border border-slate-750 shrink-0 shadow-sm"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <div className="w-11 h-11 aspect-square rounded-xl flex items-center justify-center text-xs font-black bg-slate-800 text-kuvo-cream border border-slate-750 shrink-0">
+                          {item.productName.charAt(0).toUpperCase()}
+                        </div>
+                      )}
+
+                      {/* Info & Progress bar */}
+                      <div className="min-w-0 flex-1">
+                        <h4 className="font-bold text-sm text-white truncate">
+                          {item.productName}
+                        </h4>
+
+                        <div className="flex items-center gap-2 mt-1">
+                          <div className="w-full max-w-[120px] bg-slate-800 rounded-full h-1.5 overflow-hidden">
+                            <div
+                              className="bg-kuvo-cream h-full rounded-full transition-all duration-300"
+                              style={{ width: `${percentage}%` }}
+                            />
+                          </div>
+                          <span className="text-[10px] text-slate-400 font-medium whitespace-nowrap">
+                            ${(item.totalRevenue / (item.unitsSold || 1)).toFixed(0)} c/u prom.
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Right: Units & Revenue */}
+                    <div className="text-right shrink-0">
+                      <div className="inline-flex items-center px-2 py-0.5 rounded-lg bg-kuvo-blue border border-kuvo-cream/25 text-kuvo-cream font-black text-xs shadow-xs">
+                        {item.unitsSold} {item.unitsSold === 1 ? 'pieza' : 'piezas'}
+                      </div>
+                      <span className="block text-xs font-bold text-emerald-400 mt-1 tabular-nums">
+                        ${item.totalRevenue.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : (
+        /* Grouped Sales List by Day */
+        <div className="space-y-4">
+          {/* Quick Top Sellers Teaser when in Tickets mode */}
+          {productBreakdown.list.length > 0 && (
+            <div className="p-2.5 bg-slate-850/80 border border-slate-800 rounded-2xl flex items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-1.5 min-w-0 text-slate-300 truncate">
+                <Flame className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                <span className="font-bold text-white shrink-0">Más vendidos:</span>
+                <span className="text-slate-400 truncate">
+                  {productBreakdown.list.slice(0, 3).map((p) => `${p.productName} (${p.unitsSold})`).join(', ')}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewMode('products')}
+                className="text-[11px] font-bold text-kuvo-cream hover:underline shrink-0 ml-1 cursor-pointer whitespace-nowrap"
+              >
+                Ver todos ({productBreakdown.list.length}) →
+              </button>
+            </div>
+          )}
         {groupedSales.length === 0 ? (
           <div className="text-center py-12 text-slate-500 text-xs">
             No se encontraron tickets con los filtros seleccionados.
@@ -545,6 +735,7 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ onNavigateToPos }) =
           })
         )}
       </div>
+      )}
 
       {/* Receipt Modal to View / Re-share / Cancel */}
       <ReceiptModal
