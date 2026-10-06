@@ -4,6 +4,7 @@ import type { Product } from '../../types/pos';
 import { ProductFormModal } from './ProductFormModal';
 import { CategoryManagerModal } from './CategoryManagerModal';
 import { PromotionModal } from '../promotions/PromotionModal';
+import { ShareCatalogModal } from '../catalog/ShareCatalogModal';
 import {
   Plus,
   Search,
@@ -13,6 +14,7 @@ import {
   Edit2,
   X,
   BadgePercent,
+  Share2,
 } from 'lucide-react';
 
 export const ProductList: React.FC = () => {
@@ -24,6 +26,7 @@ export const ProductList: React.FC = () => {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
   const [isPromotionModalOpen, setIsPromotionModalOpen] = useState(false);
+  const [isShareModalOpen, setIsShareModalOpen] = useState(false);
 
   // Filter products
   const filteredProducts = useMemo(() => {
@@ -154,11 +157,20 @@ export const ProductList: React.FC = () => {
 
         <button
           onClick={() => setIsPromotionModalOpen(true)}
-          className="p-2 sm:px-3 sm:py-2 bg-slate-800 hover:bg-slate-750 text-slate-300 rounded-2xl border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-colors"
+          className="p-2 sm:px-3 sm:py-2 bg-slate-800 hover:bg-slate-750 text-slate-300 rounded-2xl border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
           title="Gestionar Promociones"
         >
           <BadgePercent className="w-4 h-4 text-kuvo-cream" />
           <span className="hidden sm:inline">Promociones</span>
+        </button>
+
+        <button
+          onClick={() => setIsShareModalOpen(true)}
+          className="p-2 sm:px-3 sm:py-2 bg-slate-800 hover:bg-slate-750 text-slate-300 rounded-2xl border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+          title="Compartir Catálogo Digital con Clientes"
+        >
+          <Share2 className="w-4 h-4 text-kuvo-cream" />
+          <span className="hidden md:inline">Compartir</span>
         </button>
 
         <button
@@ -331,6 +343,12 @@ export const ProductList: React.FC = () => {
       <PromotionModal
         isOpen={isPromotionModalOpen}
         onClose={() => setIsPromotionModalOpen(false)}
+      />
+
+      {/* Share Catalog Modal */}
+      <ShareCatalogModal
+        isOpen={isShareModalOpen}
+        onClose={() => setIsShareModalOpen(false)}
       />
     </div>
   );

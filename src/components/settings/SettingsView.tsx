@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { usePOS } from '../../context/POSContext';
 import { UserManagerModal } from './UserManagerModal';
 import { AnalyticsView } from '../analytics/AnalyticsView';
+import { ShareCatalogModal } from '../catalog/ShareCatalogModal';
 import {
   Cloud,
   Wifi,
@@ -12,9 +13,15 @@ import {
   Crown,
   Shield,
   BarChart3,
+  QrCode,
+  ExternalLink,
 } from 'lucide-react';
 
-export const SettingsView: React.FC = () => {
+interface SettingsViewProps {
+  onOpenPublicCatalog?: () => void;
+}
+
+export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenPublicCatalog }) => {
   const {
     sellerName,
     sellerEmail,
@@ -32,6 +39,7 @@ export const SettingsView: React.FC = () => {
 
   const [isUserManagerOpen, setIsUserManagerOpen] = useState(false);
   const [showAnalytics, setShowAnalytics] = useState(false);
+  const [isShareCatalogOpen, setIsShareCatalogOpen] = useState(false);
 
   if (showAnalytics) {
     return <AnalyticsView onBack={() => setShowAnalytics(false)} />;
@@ -210,10 +218,50 @@ export const SettingsView: React.FC = () => {
         </div>
       </div>
 
+      {/* 5. Catálogo Público para Clientes */}
+      <div className="bg-slate-850 border border-slate-800 rounded-3xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-2xl bg-kuvo-blue/40 border border-kuvo-cream/25 flex items-center justify-center text-kuvo-cream shrink-0">
+            <QrCode className="w-5 h-5 stroke-[2.2]" />
+          </div>
+          <div>
+            <h3 className="font-bold text-sm text-white">Catálogo Digital para Clientes</h3>
+            <p className="text-[11px] text-slate-400">
+              Comparte el enlace o código QR para que los clientes vean fotos y descripciones sin ver stock ni costos.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
+          {onOpenPublicCatalog && (
+            <button
+              onClick={onOpenPublicCatalog}
+              className="px-3 py-2 bg-slate-800 hover:bg-slate-750 text-slate-300 hover:text-white font-bold text-xs rounded-xl border border-slate-700 transition-colors flex items-center gap-1.5 cursor-pointer"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              <span>Ver Vista</span>
+            </button>
+          )}
+          <button
+            onClick={() => setIsShareCatalogOpen(true)}
+            className="px-3.5 py-2 bg-kuvo-cream hover:bg-white text-kuvo-blue font-bold text-xs rounded-xl shadow-sm transition-all active:scale-95 flex items-center gap-1.5 cursor-pointer"
+          >
+            <QrCode className="w-3.5 h-3.5 stroke-[2.5]" />
+            <span>Compartir Catálogo</span>
+          </button>
+        </div>
+      </div>
+
       {/* User Manager Modal */}
       <UserManagerModal
         isOpen={isUserManagerOpen}
         onClose={() => setIsUserManagerOpen(false)}
+      />
+
+      {/* Share Catalog Modal */}
+      <ShareCatalogModal
+        isOpen={isShareCatalogOpen}
+        onClose={() => setIsShareCatalogOpen(false)}
       />
     </div>
   );

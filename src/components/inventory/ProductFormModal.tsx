@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import type { Product } from '../../types/pos';
 import { usePOS } from '../../context/POSContext';
 import { compressProductImage } from '../../utils/imageUtils';
-import { X, Camera, Check, Trash2, Image as ImageIcon } from 'lucide-react';
+import { X, Check, Trash2, Image as ImageIcon, Plus, Star } from 'lucide-react';
 
 interface ProductFormModalProps {
   isOpen: boolean;
@@ -29,7 +29,8 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   const { categories, saveProduct, deleteProduct } = usePOS();
 
   const [name, setName] = useState('');
-  const [imageUrl, setImageUrl] = useState('');
+  const [description, setDescription] = useState('');
+  const [images, setImages] = useState<string[]>([]);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [sku, setSku] = useState('');
   const [price, setPrice] = useState('');
@@ -43,7 +44,14 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   useEffect(() => {
     if (productToEdit) {
       setName(productToEdit.name);
-      setImageUrl(productToEdit.imageUrl || '');
+      setDescription(productToEdit.description || '');
+      const existingImages =
+        productToEdit.images && productToEdit.images.length > 0
+          ? productToEdit.images
+          : productToEdit.imageUrl
+          ? [productToEdit.imageUrl]
+          : [];
+      setImages(existingImages);
       setSku(productToEdit.sku || '');
       setPrice(productToEdit.price.toString());
       setStock(productToEdit.stock.toString());
@@ -53,7 +61,8 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       setColor(productToEdit.color || '#3b82f6');
     } else {
       setName('');
-      setImageUrl('');
+      setDescription('');
+      setImages([]);
       setSku('');
       setPrice('');
       setStock('10');
@@ -64,26 +73,50 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
     }
   }, [productToEdit, isOpen, categories]);
 
-  const handleImageSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const handleImagesSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
 
-    if (!file.type.startsWith('image/')) {
-      alert('Por favor selecciona un archivo de imagen válido.');
+    const availableSlots = 5 - images.length;
+    if (availableSlots <= 0) {
+      alert('Ya has alcanzado el límite máximo de 5 fotos para este producto.');
+      return;
+    }
+
+    const filesToProcess = files.slice(0, availableSlots);
+    const hasInvalid = filesToProcess.some((f) => !f.type.startsWith('image/'));
+    if (hasInvalid) {
+      alert('Por favor selecciona únicamente archivos de imagen válidos.');
       return;
     }
 
     setIsUploadingImage(true);
     try {
-      const compressedDataUrl = await compressProductImage(file, 450, 0.8);
-      setImageUrl(compressedDataUrl);
+      const compressedList = await Promise.all(
+        filesToProcess.map((file) => compressProductImage(file, 450, 0.8))
+      );
+      setImages((prev) => [...prev, ...compressedList]);
     } catch (err) {
-      console.error('Error compressing image:', err);
-      alert('No se pudo procesar la imagen seleccionada.');
+      console.error('Error compressing images:', err);
+      alert('No se pudieron procesar las imágenes seleccionadas.');
     } finally {
       setIsUploadingImage(false);
       e.target.value = '';
     }
+  };
+
+  const handleSetPrimaryImage = (index: number) => {
+    if (index === 0) return;
+    setImages((prev) => {
+      const copy = [...prev];
+      const [selected] = copy.splice(index, 1);
+      copy.unshift(selected);
+      return copy;
+    });
+  };
+
+  const handleRemoveImage = (index: number) => {
+    setImages((prev) => prev.filter((_, i) => i !== index));
   };
 
   if (!isOpen) return null;
@@ -121,7 +154,13 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       if (sku.trim()) productData.sku = sku.trim();
       if (productToEdit?.barcode) productData.barcode = productToEdit.barcode;
       if (categoryId) productData.categoryId = categoryId;
-      if (imageUrl) productData.imageUrl = imageUrl;
+      if (images.length > 0) {
+        productData.imageUrl = images[0];
+        productData.images = images;
+      }
+      if (description.trim()) {
+        productData.description = description.trim();
+      }
 
       await saveProduct(productData);
       onClose();
@@ -160,72 +199,91 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
 
           {/* Form fields */}
           <form onSubmit={handleSubmit} className="p-5 overflow-y-auto space-y-4">
-            {/* Product Image Uploader */}
+            {/* Product Images Uploader (Up to 5) */}
             <div>
-              <div className="flex items-center justify-between mb-1.5">
+              <div className="flex items-center justify-between mb-2">
                 <label className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
                   <ImageIcon className="w-3.5 h-3.5 text-kuvo-cream" />
-                  <span>Foto del Producto (Siempre 1:1 Cuadrada)</span>
+                  <span>Fotos del Producto (Hasta 5 fotos)</span>
                 </label>
-                {imageUrl && (
-                  <button
-                    type="button"
-                    onClick={() => setImageUrl('')}
-                    className="text-[11px] text-rose-400 hover:text-rose-300 flex items-center gap-1 cursor-pointer"
-                  >
-                    <Trash2 className="w-3 h-3" />
-                    <span>Quitar foto</span>
-                  </button>
-                )}
+                <span className="text-[11px] font-bold text-slate-400">
+                  {images.length}/5
+                </span>
               </div>
 
-              {imageUrl ? (
-                <div className="relative w-36 h-36 aspect-square mx-auto rounded-2xl overflow-hidden border-2 border-slate-750 bg-slate-950 flex items-center justify-center group shadow-md">
-                  <img
-                    src={imageUrl}
-                    alt="Vista previa"
-                    className="w-full h-full aspect-square object-cover"
-                  />
-                  <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
-                    <label className="px-3 py-1.5 bg-kuvo-cream hover:bg-white text-kuvo-blue text-xs font-black rounded-xl cursor-pointer shadow flex items-center gap-1.5 transition-transform active:scale-95">
-                      <Camera className="w-3.5 h-3.5" />
-                      <span>Cambiar</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={handleImageSelect}
-                        disabled={isUploadingImage}
+              {/* Gallery Grid */}
+              <div className="grid grid-cols-3 sm:grid-cols-5 gap-2.5">
+                {images.map((imgUrl, idx) => {
+                  const isPrimary = idx === 0;
+                  return (
+                    <div
+                      key={idx}
+                      className={`relative aspect-square rounded-2xl overflow-hidden border-2 bg-slate-950 group shadow-sm flex items-center justify-center ${
+                        isPrimary
+                          ? 'border-kuvo-cream ring-2 ring-kuvo-cream/20'
+                          : 'border-slate-750 hover:border-slate-600'
+                      }`}
+                    >
+                      <img
+                        src={imgUrl}
+                        alt={`Foto ${idx + 1}`}
+                        className="w-full h-full object-cover aspect-square"
                       />
-                    </label>
-                  </div>
-                </div>
-              ) : (
-                <label className="border-2 border-dashed border-slate-700 hover:border-kuvo-cream/60 rounded-2xl p-4 flex flex-col items-center justify-center gap-2 bg-slate-800/40 hover:bg-slate-800/70 transition-all cursor-pointer group">
-                  <div className="w-10 h-10 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-400 group-hover:text-kuvo-cream group-hover:scale-105 transition-all shadow-sm">
+
+                      {/* Primary badge */}
+                      {isPrimary ? (
+                        <div className="absolute top-1 left-1 bg-kuvo-cream text-kuvo-blue px-1.5 py-0.5 rounded-md text-[9px] font-black flex items-center gap-0.5 shadow">
+                          <Star className="w-2.5 h-2.5 fill-current" />
+                          <span>Portada</span>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleSetPrimaryImage(idx)}
+                          className="absolute top-1 left-1 opacity-0 group-hover:opacity-100 bg-slate-900/80 hover:bg-kuvo-cream hover:text-kuvo-blue text-slate-200 px-1.5 py-0.5 rounded-md text-[9px] font-bold transition-all shadow"
+                          title="Hacer portada"
+                        >
+                          Portada
+                        </button>
+                      )}
+
+                      {/* Delete button */}
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveImage(idx)}
+                        className="absolute top-1 right-1 w-5 h-5 rounded-full bg-slate-900/80 hover:bg-rose-500 text-slate-300 hover:text-white flex items-center justify-center transition-colors shadow"
+                        title="Eliminar foto"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+                  );
+                })}
+
+                {/* Upload More Slot if < 5 */}
+                {images.length < 5 && (
+                  <label className="aspect-square border-2 border-dashed border-slate-700 hover:border-kuvo-cream/70 rounded-2xl flex flex-col items-center justify-center gap-1.5 bg-slate-800/40 hover:bg-slate-800/70 transition-all cursor-pointer group p-2 text-center">
                     {isUploadingImage ? (
                       <div className="w-5 h-5 border-2 border-kuvo-cream border-t-transparent rounded-full animate-spin" />
                     ) : (
-                      <Camera className="w-5 h-5" />
+                      <div className="w-8 h-8 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-400 group-hover:text-kuvo-cream group-hover:scale-105 transition-all shadow-sm">
+                        <Plus className="w-4 h-4 stroke-[3]" />
+                      </div>
                     )}
-                  </div>
-                  <div className="text-center">
-                    <span className="text-xs font-semibold text-slate-200 group-hover:text-kuvo-cream transition-colors block">
-                      {isUploadingImage ? 'Procesando imagen cuadrada...' : 'Subir foto o tomar con cámara'}
+                    <span className="text-[10px] font-semibold text-slate-400 group-hover:text-kuvo-cream transition-colors leading-tight">
+                      {isUploadingImage ? 'Cargando...' : images.length === 0 ? 'Subir fotos' : '+ Agregar'}
                     </span>
-                    <span className="text-[10px] text-slate-500 block">
-                      Recorte 1:1 automático sin deformar la foto
-                    </span>
-                  </div>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={handleImageSelect}
-                    disabled={isUploadingImage}
-                  />
-                </label>
-              )}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      className="hidden"
+                      onChange={handleImagesSelect}
+                      disabled={isUploadingImage}
+                    />
+                  </label>
+                )}
+              </div>
             </div>
 
             {/* Name */}
@@ -240,6 +298,20 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Ej. Aretes Flor Dorados"
                 className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-kuvo-cream"
+              />
+            </div>
+
+            {/* Description */}
+            <div>
+              <label className="block text-xs font-semibold text-slate-300 mb-1">
+                Descripción del Producto (Para catálogo público)
+              </label>
+              <textarea
+                rows={3}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Materiales, cuidados, medidas o detalles del producto..."
+                className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-kuvo-cream resize-none"
               />
             </div>
 

@@ -16,6 +16,7 @@ import {
   signInWithRedirect,
   signOut,
   onAuthStateChanged,
+  signInAnonymously,
   type Auth,
   type User,
 } from 'firebase/auth';
@@ -177,6 +178,21 @@ export async function logoutFirebase(): Promise<void> {
   const auth = getFirebaseAuth();
   if (auth) {
     await signOut(auth);
+  }
+}
+
+// Anonymous Sign-In for public catalog browsing (if anonymous auth is enabled)
+export async function ensureAnonymousAuth(): Promise<User | null> {
+  const auth = getFirebaseAuth();
+  if (!auth) return null;
+  if (auth.currentUser) return auth.currentUser;
+  try {
+    const cred = await signInAnonymously(auth);
+    return cred.user;
+  } catch (err) {
+    // If anonymous auth is disabled or restricted in Firebase, fallback silently to read attempt
+    console.debug('Anonymous auth skipped or failed:', err);
+    return null;
   }
 }
 

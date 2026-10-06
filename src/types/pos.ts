@@ -29,6 +29,8 @@ export interface Product {
   categoryId?: string;
   color?: string;
   imageUrl?: string;
+  images?: string[];
+  description?: string;
   createdAt: number;
   updatedAt: number;
 }

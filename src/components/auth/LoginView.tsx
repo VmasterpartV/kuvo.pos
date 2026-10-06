@@ -10,6 +10,7 @@ import {
   Check,
   Wifi,
   WifiOff,
+  Eye,
 } from 'lucide-react';
 
 interface AuthErrorDetail {
@@ -17,7 +18,11 @@ interface AuthErrorDetail {
   message?: string;
 }
 
-export const LoginView: React.FC = () => {
+interface LoginViewProps {
+  onOpenCatalog?: () => void;
+}
+
+export const LoginView: React.FC<LoginViewProps> = ({ onOpenCatalog }) => {
   const { loginWithGoogle } = usePOS();
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [authError, setAuthError] = useState<AuthErrorDetail | null>(null);
@@ -313,6 +318,22 @@ export const LoginView: React.FC = () => {
             Cada cobro se registrará automáticamente con el nombre de tu cuenta de Google.
           </p>
         </div>
+
+        {/* Public Catalog Link for Customers / Guests */}
+        {onOpenCatalog && (
+          <div className="pt-3 border-t border-slate-800">
+            <button
+              onClick={onOpenCatalog}
+              className="w-full py-3 px-4 bg-slate-800 hover:bg-slate-750 text-slate-200 hover:text-white font-bold text-xs rounded-2xl flex items-center justify-center gap-2 border border-slate-700 transition-all shadow-xs cursor-pointer active:scale-[0.98]"
+            >
+              <Eye className="w-4 h-4 text-kuvo-cream" />
+              <span>Ver Catálogo de Productos (Público)</span>
+            </button>
+            <p className="text-[10px] text-slate-500 mt-2">
+              Explora las piezas disponibles sin iniciar sesión como vendedor.
+            </p>
+          </div>
+        )}
 
       </div>
     </div>

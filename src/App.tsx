@@ -11,16 +11,43 @@ import { ReceiptModal } from './components/pos/ReceiptModal';
 import { ProductList } from './components/inventory/ProductList';
 import { SalesHistory } from './components/sales/SalesHistory';
 import { SettingsView } from './components/settings/SettingsView';
+import { PublicCatalogView } from './components/catalog/PublicCatalogView';
 import type { Sale } from './types/pos';
 import { RefreshCw } from 'lucide-react';
+
+const isCatalogRequested = (): boolean => {
+  if (typeof window === 'undefined') return false;
+  const params = new URLSearchParams(window.location.search);
+  return params.has('catalogo') || window.location.hash.includes('catalogo');
+};
 
 const MainApp: React.FC = () => {
   const { currentUser, persistedUser, authLoading, isUserAuthorized } = usePOS();
 
+  const [isCatalogOpen, setIsCatalogOpen] = useState<boolean>(isCatalogRequested);
   const [activeTab, setActiveTab] = useState<ActiveTab>('pos');
   const [isCartOpen, setIsCartOpen] = useState<boolean>(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState<boolean>(false);
   const [lastCompletedSale, setLastCompletedSale] = useState<Sale | null>(null);
+
+  const handleCloseCatalog = () => {
+    setIsCatalogOpen(false);
+    if (typeof window !== 'undefined' && window.history.replaceState && window.location.search.includes('catalogo')) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('catalogo');
+      window.history.replaceState({}, '', url.pathname + (url.search ? url.search : '') + url.hash);
+    }
+  };
+
+  // If public catalog requested (via QR, link, or user action), render catalog view directly
+  if (isCatalogOpen) {
+    return (
+      <PublicCatalogView
+        onBackToPos={handleCloseCatalog}
+        onSellerLogin={handleCloseCatalog}
+      />
+    );
+  }
 
   // If checking authentication (only on first load if no saved session)
   if (authLoading) {
@@ -46,7 +73,7 @@ const MainApp: React.FC = () => {
 
   // If not authenticated via Google nor saved session, require Google Sign-in
   if (!currentUser && !persistedUser) {
-    return <LoginView />;
+    return <LoginView onOpenCatalog={() => setIsCatalogOpen(true)} />;
   }
 
   // If authenticated but not authorized in the allowlist, show Unauthorized View
@@ -78,7 +105,7 @@ const MainApp: React.FC = () => {
         )}
         {activeTab === 'inventory' && <ProductList />}
         {activeTab === 'sales' && <SalesHistory onNavigateToPos={() => setActiveTab('pos')} />}
-        {activeTab === 'settings' && <SettingsView />}
+        {activeTab === 'settings' && <SettingsView onOpenPublicCatalog={() => setIsCatalogOpen(true)} />}
       </main>
 
       {/* Cart Drawer */}
