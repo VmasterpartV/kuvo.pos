@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { POSProvider, usePOS } from './context/POSContext';
 import { LoginView } from './components/auth/LoginView';
 import { UnauthorizedView } from './components/auth/UnauthorizedView';
@@ -18,36 +18,37 @@ import { UpdatePromptModal } from './components/common/UpdatePromptModal';
 import type { Sale } from './types/pos';
 import { RefreshCw } from 'lucide-react';
 
-const isCatalogRequested = (): boolean => {
-  if (typeof window === 'undefined') return false;
-  const params = new URLSearchParams(window.location.search);
-  return params.has('catalogo') || window.location.hash.includes('catalogo');
-};
-
 const MainApp: React.FC = () => {
   const { currentUser, persistedUser, authLoading, isUserAuthorized } = usePOS();
 
-  const [isCatalogOpen, setIsCatalogOpen] = useState<boolean>(isCatalogRequested);
+  // Unauthenticated guests default to viewing the public catalog directly as a view (no query params needed).
+  const [guestView, setGuestView] = useState<'catalog' | 'login'>('catalog');
+
+  // Authenticated sellers can preview the public catalog view
+  const [isSellerPreviewingCatalog, setIsSellerPreviewingCatalog] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return window.location.hash.includes('catalogo');
+  });
+
   const [activeTab, setActiveTab] = useState<ActiveTab>('pos');
   const [isCartOpen, setIsCartOpen] = useState<boolean>(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState<boolean>(false);
   const [lastCompletedSale, setLastCompletedSale] = useState<Sale | null>(null);
 
-  const handleCloseCatalog = () => {
-    setIsCatalogOpen(false);
-    if (typeof window !== 'undefined' && window.history.replaceState && window.location.search.includes('catalogo')) {
+  // Clean any legacy '?catalogo' query parameter from the URL bar so the URL is completely clean
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.location.search.includes('catalogo')) {
       const url = new URL(window.location.href);
       url.searchParams.delete('catalogo');
       window.history.replaceState({}, '', url.pathname + (url.search ? url.search : '') + url.hash);
     }
-  };
+  }, []);
 
-  // If public catalog requested (via QR, link, or user action), render catalog view directly
-  if (isCatalogOpen) {
+  // If authenticated seller is previewing the public catalog view
+  if ((currentUser || persistedUser) && isUserAuthorized && isSellerPreviewingCatalog) {
     return (
       <PublicCatalogView
-        onBackToPos={handleCloseCatalog}
-        onSellerLogin={handleCloseCatalog}
+        onBackToPos={() => setIsSellerPreviewingCatalog(false)}
       />
     );
   }
@@ -74,9 +75,17 @@ const MainApp: React.FC = () => {
     );
   }
 
-  // If not authenticated via Google nor saved session, require Google Sign-in
+  // If visitor is NOT authenticated:
+  // Public customers see the Catalog VIEW by default with zero params.
   if (!currentUser && !persistedUser) {
-    return <LoginView onOpenCatalog={() => setIsCatalogOpen(true)} />;
+    if (guestView === 'login') {
+      return <LoginView onOpenCatalog={() => setGuestView('catalog')} />;
+    }
+    return (
+      <PublicCatalogView
+        onSellerLogin={() => setGuestView('login')}
+      />
+    );
   }
 
   // If authenticated but not authorized in the allowlist, show Unauthorized View
@@ -107,13 +116,13 @@ const MainApp: React.FC = () => {
           />
         )}
         {activeTab === 'inventory' && (
-          <ProductList onOpenPublicCatalog={() => setIsCatalogOpen(true)} />
+          <ProductList onOpenPublicCatalog={() => setIsSellerPreviewingCatalog(true)} />
         )}
         {activeTab === 'calculator' && (
           <CalculatorView onNavigateToPos={() => setActiveTab('pos')} />
         )}
         {activeTab === 'sales' && <SalesHistory onNavigateToPos={() => setActiveTab('pos')} />}
-        {activeTab === 'settings' && <SettingsView onOpenPublicCatalog={() => setIsCatalogOpen(true)} />}
+        {activeTab === 'settings' && <SettingsView onOpenPublicCatalog={() => setIsSellerPreviewingCatalog(true)} />}
       </main>
 
       {/* Cart Drawer */}

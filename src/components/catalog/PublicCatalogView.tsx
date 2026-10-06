@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import type { Product, Category } from '../../types/pos';
 import { usePOS } from '../../context/POSContext';
 import { ensureAnonymousAuth } from '../../services/firebase';
+import { SAMPLE_PRODUCTS, SAMPLE_CATEGORIES } from '../../services/storage';
 import {
   Search,
   X,
@@ -27,6 +28,47 @@ export const PublicCatalogView: React.FC<PublicCatalogViewProps> = ({
 }) => {
   const { products, categories, currentUser, persistedUser } = usePOS();
 
+  const [staticFallback, setStaticFallback] = useState<{ products: Product[]; categories: Category[] }>({
+    products: SAMPLE_PRODUCTS,
+    categories: SAMPLE_CATEGORIES,
+  });
+
+  // Fetch catalog.json fallback in background
+  useEffect(() => {
+    fetch(`${import.meta.env.BASE_URL}catalog.json`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data && Array.isArray(data.products) && data.products.length > 0) {
+          setStaticFallback({
+            products: data.products,
+            categories:
+              Array.isArray(data.categories) && data.categories.length > 0
+                ? data.categories
+                : SAMPLE_CATEGORIES,
+          });
+        }
+      })
+      .catch((err) => {
+        console.debug('Static catalog load fallback', err);
+      });
+  }, []);
+
+  // Effective products: prioritize live context products when available, fallback to static catalog
+  const effectiveProducts = useMemo(() => {
+    if (products && products.length > 0) {
+      return products;
+    }
+    return staticFallback.products;
+  }, [products, staticFallback.products]);
+
+  // Effective categories: prioritize live context categories when available, fallback to static categories
+  const effectiveCategories = useMemo(() => {
+    if (categories && categories.length > 0) {
+      return categories;
+    }
+    return staticFallback.categories;
+  }, [categories, staticFallback.categories]);
+
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('all');
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
@@ -46,14 +88,14 @@ export const PublicCatalogView: React.FC<PublicCatalogViewProps> = ({
   // Create a quick lookup map for categories
   const categoryMap = useMemo(() => {
     const map = new Map<string, Category>();
-    categories.forEach((c) => map.set(c.id, c));
+    effectiveCategories.forEach((c) => map.set(c.id, c));
     return map;
-  }, [categories]);
+  }, [effectiveCategories]);
 
   // Only products visible in public catalog (showInCatalog !== false)
   const catalogVisibleProducts = useMemo(() => {
-    return products.filter((p) => p.showInCatalog !== false);
-  }, [products]);
+    return effectiveProducts.filter((p) => p.showInCatalog !== false);
+  }, [effectiveProducts]);
 
   // Filter products based on search query and category
   const filteredProducts = useMemo(() => {
@@ -152,8 +194,8 @@ export const PublicCatalogView: React.FC<PublicCatalogViewProps> = ({
                 className="px-3 py-2 bg-slate-800 hover:bg-slate-750 text-slate-300 hover:text-white font-medium text-xs rounded-xl flex items-center gap-1.5 border border-slate-700 transition-colors cursor-pointer"
                 title="Acceso para vendedores"
               >
-                <LogIn className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Acceso Equipo</span>
+                <LogIn className="w-3.5 h-3.5 text-kuvo-cream" />
+                <span className="text-xs font-semibold">Acceso Vendedor</span>
               </button>
             ) : null}
           </div>
@@ -205,7 +247,7 @@ export const PublicCatalogView: React.FC<PublicCatalogViewProps> = ({
             </span>
           </button>
 
-          {categories.map((cat) => {
+          {effectiveCategories.map((cat) => {
             const count = categoryCounts[cat.id] || 0;
             const isSelected = selectedCategoryId === cat.id;
             return (

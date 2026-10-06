@@ -327,7 +327,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onOpenCatalog }) => {
               className="w-full py-3 px-4 bg-slate-800 hover:bg-slate-750 text-slate-200 hover:text-white font-bold text-xs rounded-2xl flex items-center justify-center gap-2 border border-slate-700 transition-all shadow-xs cursor-pointer active:scale-[0.98]"
             >
               <Eye className="w-4 h-4 text-kuvo-cream" />
-              <span>Ver Catálogo de Productos (Público)</span>
+              <span>← Volver al Catálogo Público</span>
             </button>
             <p className="text-[10px] text-slate-500 mt-2">
               Explora las piezas disponibles sin iniciar sesión como vendedor.

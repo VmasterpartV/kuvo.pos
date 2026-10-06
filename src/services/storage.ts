@@ -781,7 +781,11 @@ export class DataManager {
     this.productListeners.push(onUpdate);
 
     const local = getLocalData<Product[]>(LOCAL_PRODUCTS_KEY, []);
-    onUpdate(local);
+    if (local.length > 0) {
+      onUpdate(local);
+    } else {
+      onUpdate(SAMPLE_PRODUCTS);
+    }
 
     const db = getFirebaseFirestore();
     if (!db) {
@@ -863,6 +867,10 @@ export class DataManager {
       (error) => {
         console.warn('Firestore products error (fallback local):', error);
         this.notifyFirestoreError(error.message);
+        const current = getLocalData<Product[]>(LOCAL_PRODUCTS_KEY, []);
+        if (current.length === 0) {
+          this.notifyProducts(SAMPLE_PRODUCTS);
+        }
       }
     );
     this.unsubscribers.push(unsub);
@@ -878,7 +886,11 @@ export class DataManager {
     this.categoryListeners.push(onUpdate);
 
     const local = getLocalData<Category[]>(LOCAL_CATEGORIES_KEY, []);
-    onUpdate(local);
+    if (local.length > 0) {
+      onUpdate(local);
+    } else {
+      onUpdate(SAMPLE_CATEGORIES);
+    }
 
     const db = getFirebaseFirestore();
     if (!db) {
@@ -914,6 +926,10 @@ export class DataManager {
       (error) => {
         console.warn('Firestore categories error:', error);
         this.notifyFirestoreError(error.message);
+        const current = getLocalData<Category[]>(LOCAL_CATEGORIES_KEY, []);
+        if (current.length === 0) {
+          this.notifyCategories(SAMPLE_CATEGORIES);
+        }
       }
     );
     this.unsubscribers.push(unsub);

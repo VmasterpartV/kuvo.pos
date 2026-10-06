@@ -27,12 +27,10 @@ export const ShareCatalogModal: React.FC<ShareCatalogModalProps> = ({
   const [copied, setCopied] = useState(false);
   const [canShare, setCanShare] = useState(false);
 
-  // Construct canonical catalog URL
+  // Construct canonical catalog URL (clean view without query parameters)
   const catalogUrl =
     typeof window !== 'undefined'
-      ? `${window.location.origin}${window.location.pathname}${
-          window.location.pathname.endsWith('/') ? '' : ''
-        }?catalogo`
+      ? `${window.location.origin}${window.location.pathname}`
       : '';
 
   useEffect(() => {

@@ -1,0 +1,43 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Catálogo público (Productos, Categorías y Promociones)
+    // Permite lectura pública a cualquier cliente/visitante sin necesidad de iniciar sesión.
+    // Solo vendedores autenticados pueden crear, modificar o eliminar.
+    match /products/{productId} {
+      allow read: if true;
+      allow write: if request.auth != null;
+    }
+
+    match /categories/{categoryId} {
+      allow read: if true;
+      allow write: if request.auth != null;
+    }
+
+    match /promotions/{promotionId} {
+      allow read: if true;
+      allow write: if request.auth != null;
+    }
+
+    // 2. Operaciones internas del POS (Ubicaciones, Ventas y Usuarios autorizados)
+    // Requieren que el vendedor haya iniciado sesión con Google.
+    match /locations/{locationId} {
+      allow read, write: if request.auth != null;
+    }
+
+    match /sales/{saleId} {
+      allow read, write: if request.auth != null;
+    }
+
+    match /authorized_users/{userEmail} {
+      allow read, write: if request.auth != null;
+    }
+
+    // Regla de respaldo
+    match /{document=**} {
+      allow read, write: if request.auth != null;
+    }
+  }
+}

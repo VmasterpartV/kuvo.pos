@@ -1,0 +1,200 @@
+{
+  "version": 1,
+  "updatedAt": "2026-10-06T18:00:00.000Z",
+  "categories": [
+    {
+      "id": "cat_llaveros",
+      "name": "Llaveros",
+      "color": "#06b6d4",
+      "icon": "Key"
+    },
+    {
+      "id": "cat_aretes",
+      "name": "Aretes",
+      "color": "#ec4899",
+      "icon": "Gem"
+    },
+    {
+      "id": "cat_de60",
+      "name": "De $60",
+      "color": "#f59e0b",
+      "icon": "Tag"
+    },
+    {
+      "id": "cat_de120",
+      "name": "De $120",
+      "color": "#8b5cf6",
+      "icon": "Sparkles"
+    }
+  ],
+  "products": [
+    {
+      "id": "prod_spiderman",
+      "name": "Llavero Spiderman",
+      "sku": "LLAV-SPID",
+      "price": 40,
+      "cost": 15,
+      "stock": 20,
+      "trackStock": true,
+      "minStockAlert": 3,
+      "categoryId": "cat_llaveros",
+      "color": "#ef4444",
+      "description": "Llavero coleccionable de Spiderman. Impreso en 3D en alta definición con materiales resistentes al uso diario.",
+      "showInCatalog": true
+    },
+    {
+      "id": "prod_batman",
+      "name": "Llavero Batman",
+      "sku": "LLAV-BAT",
+      "price": 40,
+      "cost": 15,
+      "stock": 15,
+      "trackStock": true,
+      "minStockAlert": 3,
+      "categoryId": "cat_llaveros",
+      "color": "#06b6d4",
+      "description": "Llavero con el icónico emblema de Batman. Diseño en relieve con acabado premium.",
+      "showInCatalog": true
+    },
+    {
+      "id": "prod_stitch",
+      "name": "Llavero Stitch",
+      "sku": "LLAV-STIT",
+      "price": 40,
+      "cost": 15,
+      "stock": 12,
+      "trackStock": true,
+      "minStockAlert": 3,
+      "categoryId": "cat_llaveros",
+      "color": "#3b82f6",
+      "description": "Llavero de Stitch en color azul vibrante. Detallado y ultra ligero.",
+      "showInCatalog": true
+    },
+    {
+      "id": "prod_deadpool",
+      "name": "Llavero Deadpool",
+      "sku": "LLAV-DP",
+      "price": 40,
+      "cost": 15,
+      "stock": 18,
+      "trackStock": true,
+      "minStockAlert": 3,
+      "categoryId": "cat_llaveros",
+      "color": "#b91c1c",
+      "description": "Llavero máscara de Deadpool con detalles en rojo y negro. Muy llamativo.",
+      "showInCatalog": true
+    },
+    {
+      "id": "prod_aretes_perla",
+      "name": "Aretes Perla",
+      "sku": "ART-PERL",
+      "price": 40,
+      "cost": 12,
+      "stock": 10,
+      "trackStock": true,
+      "minStockAlert": 2,
+      "categoryId": "cat_aretes",
+      "color": "#ec4899",
+      "description": "Aretes clásicos con perla brillante y poste hipoalergénico. Ideales para cualquier ocasión.",
+      "showInCatalog": true
+    },
+    {
+      "id": "prod_aretes_flor",
+      "name": "Aretes Flor Margarita",
+      "sku": "ART-FLOR",
+      "price": 40,
+      "cost": 14,
+      "stock": 14,
+      "trackStock": true,
+      "minStockAlert": 2,
+      "categoryId": "cat_aretes",
+      "color": "#f43f5e",
+      "description": "Aretes con silueta de flor margarita. Diseño delicado y primaveral.",
+      "showInCatalog": true
+    },
+    {
+      "id": "prod_aretes_corazon",
+      "name": "Aretes Corazón Rosa",
+      "sku": "ART-COR",
+      "price": 40,
+      "cost": 14,
+      "stock": 8,
+      "trackStock": true,
+      "minStockAlert": 2,
+      "categoryId": "cat_aretes",
+      "color": "#fb7185",
+      "description": "Aretes en forma de corazón con tono rosa pastel.",
+      "showInCatalog": true
+    },
+    {
+      "id": "prod_pulsera_ojoturco",
+      "name": "Pulsera Ojo Turco",
+      "sku": "PUL-OJO",
+      "price": 60,
+      "cost": 20,
+      "stock": 15,
+      "trackStock": true,
+      "minStockAlert": 3,
+      "categoryId": "cat_de60",
+      "color": "#0284c7",
+      "description": "Pulsera ajustable tejida con amuleto de ojo turco para protección y buenas vibras.",
+      "showInCatalog": true
+    },
+    {
+      "id": "prod_collar_cuarzo",
+      "name": "Collar Cuarzo Rosa",
+      "sku": "COL-CRZ",
+      "price": 60,
+      "cost": 22,
+      "stock": 10,
+      "trackStock": true,
+      "minStockAlert": 3,
+      "categoryId": "cat_de60",
+      "color": "#f472b6",
+      "description": "Dije de cuarzo rosa con cadena de acero inoxidable. Simboliza paz y amor.",
+      "showInCatalog": true
+    },
+    {
+      "id": "anillo_ajustable",
+      "name": "Anillo Ajustable Acero",
+      "sku": "ANI-AJU",
+      "price": 60,
+      "cost": 18,
+      "stock": 12,
+      "trackStock": true,
+      "minStockAlert": 3,
+      "categoryId": "cat_de60",
+      "color": "#fbbf24",
+      "description": "Anillo en acabado dorado ajustable a cualquier medida sin deformarse.",
+      "showInCatalog": true
+    },
+    {
+      "id": "prod_set_joyeria",
+      "name": "Set Joyería Acero Inoxidable",
+      "sku": "SET-JOY",
+      "price": 120,
+      "cost": 45,
+      "stock": 6,
+      "trackStock": true,
+      "minStockAlert": 2,
+      "categoryId": "cat_de120",
+      "color": "#a855f7",
+      "description": "Conjunto de gargantilla y aretes en acero quirúrgico inoxidable de alta durabilidad.",
+      "showInCatalog": true
+    },
+    {
+      "id": "prod_reloj_vintage",
+      "name": "Reloj Vintage Correa Cuero",
+      "sku": "REL-VINT",
+      "price": 120,
+      "cost": 50,
+      "stock": 5,
+      "trackStock": true,
+      "minStockAlert": 2,
+      "categoryId": "cat_de120",
+      "color": "#8b5cf6",
+      "description": "Reloj de cuarzo analógico con carátula clásica y correa de cuero texturizada.",
+      "showInCatalog": true
+    }
+  ]
+}
