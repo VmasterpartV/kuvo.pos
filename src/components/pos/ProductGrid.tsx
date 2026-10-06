@@ -181,7 +181,11 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
                 product={product}
                 onAddToCart={(p) => {
                   addToCart(p);
-                  showToast(`+1 ${p.name}`);
+                  if (p.trackStock && p.stock <= 0) {
+                    showToast(`+1 ${p.name} (⚠️ Stock en 0)`);
+                  } else {
+                    showToast(`+1 ${p.name}`);
+                  }
                 }}
                 onDecrease={handleDecrease}
                 cartQuantity={cartQtyMap[product.id] || 0}

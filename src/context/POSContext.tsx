@@ -400,22 +400,16 @@ export const POSProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     }
   };
 
-  // Cart operations
+  // Cart operations (allows selling even if stock <= 0, keeping seller unhindered in live bazaar)
   const addToCart = (product: Product, qty: number = 1) => {
     setCart((prev) => {
       const idx = prev.findIndex((item) => item.product.id === product.id);
       if (idx >= 0) {
         const next = [...prev];
         const newQty = next[idx].quantity + qty;
-        if (product.trackStock && newQty > product.stock) {
-          return prev;
-        }
         next[idx] = { ...next[idx], quantity: newQty };
         return next;
       } else {
-        if (product.trackStock && product.stock <= 0) {
-          return prev;
-        }
         return [...prev, { product, quantity: qty }];
       }
     });
@@ -433,9 +427,6 @@ export const POSProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     setCart((prev) =>
       prev.map((item) => {
         if (item.product.id === productId) {
-          if (item.product.trackStock && qty > item.product.stock) {
-            return { ...item, quantity: item.product.stock };
-          }
           return { ...item, quantity: qty };
         }
         return item;

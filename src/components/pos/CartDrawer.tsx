@@ -12,6 +12,7 @@ import {
   ArrowRight,
   Tag,
   BadgePercent,
+  AlertTriangle,
 } from 'lucide-react';
 
 interface CartDrawerProps {
@@ -189,6 +190,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                             </span>
                           )}
                         </div>
+                        {item.product.trackStock && item.product.stock <= 0 && (
+                          <div className="flex items-center gap-1 text-[10px] font-semibold text-amber-300 bg-amber-500/15 border border-amber-500/25 px-1.5 py-0.5 rounded w-fit mt-1">
+                            <AlertTriangle className="w-2.5 h-2.5 text-amber-400 shrink-0" />
+                            <span>Stock 0 (recuerda actualizar)</span>
+                          </div>
+                        )}
                       </div>
 
                       <div className="text-right">
