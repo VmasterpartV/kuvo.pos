@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { usePOS } from '../../context/POSContext';
 import type { Product } from '../../types/pos';
 import { ProductCard } from './ProductCard';
-import { Search, X, ShoppingBag, ArrowRight } from 'lucide-react';
+import { Search, X, ShoppingBag, ArrowRight, Flame, ArrowUpDown } from 'lucide-react';
 
 interface ProductGridProps {
   onOpenCart: () => void;
@@ -16,6 +16,7 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
   const {
     products,
     categories,
+    sales,
     cart,
     addToCart,
     updateCartQuantity,
@@ -26,6 +27,7 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
 
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [sortBy, setSortBy] = useState<'bestsellers' | 'name'>('bestsellers');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Quick temporary toast notification
@@ -35,6 +37,24 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
       setToastMessage(null);
     }, 2500);
   };
+
+  // Historical units sold per product
+  const productSalesCount = useMemo(() => {
+    const counts: Record<string, number> = {};
+    if (!sales || !Array.isArray(sales)) return counts;
+
+    for (const sale of sales) {
+      if (sale.cancelledAt || sale.status === 'cancelled') continue;
+      if (!sale.items || !Array.isArray(sale.items)) continue;
+
+      for (const item of sale.items) {
+        if (item.productId) {
+          counts[item.productId] = (counts[item.productId] || 0) + (Number(item.quantity) || 1);
+        }
+      }
+    }
+    return counts;
+  }, [sales]);
 
   // Category counts and sorted categories (highest product count first)
   const { categoryCounts, sortedCategories } = useMemo(() => {
@@ -78,9 +98,9 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
     return map;
   }, [cart]);
 
-  // Filter products by category & search query
+  // Filter products by category & search query, sorted according to sortBy
   const filteredProducts = useMemo(() => {
-    return products.filter((prod) => {
+    const list = products.filter((prod) => {
       const matchesCategory =
         selectedCategory === 'all' || prod.categoryId === selectedCategory;
 
@@ -93,7 +113,19 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
 
       return matchesCategory && matchesSearch;
     });
-  }, [products, selectedCategory, searchQuery]);
+
+    return list.sort((a, b) => {
+      if (sortBy === 'bestsellers') {
+        const soldA = productSalesCount[a.id] || 0;
+        const soldB = productSalesCount[b.id] || 0;
+        if (soldB !== soldA) {
+          return soldB - soldA; // Highest sold first
+        }
+        return a.name.localeCompare(b.name);
+      }
+      return a.name.localeCompare(b.name);
+    });
+  }, [products, selectedCategory, searchQuery, sortBy, productSalesCount]);
 
   return (
     <div className="flex flex-col h-full pb-36">
@@ -106,23 +138,49 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
 
       {/* Top Search Toolbar */}
       <div className="px-3 pt-3 pb-2 max-w-7xl mx-auto w-full space-y-2">
-        <div className="relative w-full">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Buscar producto o SKU..."
-            className="w-full bg-slate-850 border border-slate-750 rounded-2xl pl-10 pr-9 py-2.5 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-kuvo-cream transition-colors shadow-inner"
-          />
-          {searchQuery && (
-            <button
-              onClick={() => setSearchQuery('')}
-              className="p-1 rounded-full text-slate-400 hover:text-white absolute right-2.5 top-1/2 -translate-y-1/2"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          )}
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Buscar producto o SKU..."
+              className="w-full bg-slate-850 border border-slate-750 rounded-2xl pl-10 pr-9 py-2.5 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-kuvo-cream transition-colors shadow-inner"
+            />
+            {searchQuery && (
+              <button
+                onClick={() => setSearchQuery('')}
+                className="p-1 rounded-full text-slate-400 hover:text-white absolute right-2.5 top-1/2 -translate-y-1/2"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+
+          {/* Quick Sort Toggle Button */}
+          <button
+            type="button"
+            onClick={() => setSortBy(prev => prev === 'bestsellers' ? 'name' : 'bestsellers')}
+            className={`flex items-center gap-1.5 px-3 py-2.5 rounded-2xl border text-xs font-bold transition-all select-none active:scale-95 cursor-pointer shrink-0 ${
+              sortBy === 'bestsellers'
+                ? 'bg-amber-500/15 border-amber-500/35 text-amber-300 hover:bg-amber-500/25 shadow-xs'
+                : 'bg-slate-850 border-slate-750 text-slate-300 hover:text-white hover:bg-slate-800'
+            }`}
+            title={sortBy === 'bestsellers' ? 'Orden: Más vendidos histórico (clic para A-Z)' : 'Orden: A-Z (clic para Más vendidos)'}
+          >
+            {sortBy === 'bestsellers' ? (
+              <>
+                <Flame className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                <span>Top</span>
+              </>
+            ) : (
+              <>
+                <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <span>A-Z</span>
+              </>
+            )}
+          </button>
         </div>
 
         {/* Categories Horizontal Scroll */}
