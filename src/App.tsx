@@ -22,7 +22,11 @@ const MainApp: React.FC = () => {
   const { currentUser, persistedUser, authLoading, isUserAuthorized } = usePOS();
 
   // Unauthenticated guests default to viewing the public catalog directly as a view (no query params needed).
-  const [guestView, setGuestView] = useState<'catalog' | 'login'>('catalog');
+  const [guestView, setGuestView] = useState<'catalog' | 'login'>(() => {
+    if (typeof window === 'undefined') return 'catalog';
+    const hash = window.location.hash.toLowerCase();
+    return hash.includes('login') || hash.includes('admin') ? 'login' : 'catalog';
+  });
 
   // Authenticated sellers can preview the public catalog view
   const [isSellerPreviewingCatalog, setIsSellerPreviewingCatalog] = useState<boolean>(() => {
@@ -35,13 +39,22 @@ const MainApp: React.FC = () => {
   const [isCheckoutOpen, setIsCheckoutOpen] = useState<boolean>(false);
   const [lastCompletedSale, setLastCompletedSale] = useState<Sale | null>(null);
 
-  // Clean any legacy '?catalogo' query parameter from the URL bar so the URL is completely clean
+  // Clean any legacy '?catalogo' query parameter and listen to hash navigation
   useEffect(() => {
     if (typeof window !== 'undefined' && window.location.search.includes('catalogo')) {
       const url = new URL(window.location.href);
       url.searchParams.delete('catalogo');
       window.history.replaceState({}, '', url.pathname + (url.search ? url.search : '') + url.hash);
     }
+
+    const handleHashChange = () => {
+      const hash = window.location.hash.toLowerCase();
+      if (hash.includes('login') || hash.includes('admin')) {
+        setGuestView('login');
+      }
+    };
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
 
   // If authenticated seller is previewing the public catalog view

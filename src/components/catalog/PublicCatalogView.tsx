@@ -13,7 +13,6 @@ import {
   ArrowLeft,
   Share2,
   Sparkles,
-  LogIn,
 } from 'lucide-react';
 import { ShareCatalogModal } from './ShareCatalogModal';
 
@@ -142,6 +141,20 @@ export const PublicCatalogView: React.FC<PublicCatalogViewProps> = ({
     return [];
   };
 
+  const [logoClickCount, setLogoClickCount] = useState(0);
+
+  const handleLogoClick = () => {
+    if (!onSellerLogin) return;
+    const nextCount = logoClickCount + 1;
+    if (nextCount >= 3) {
+      setLogoClickCount(0);
+      onSellerLogin();
+    } else {
+      setLogoClickCount(nextCount);
+      setTimeout(() => setLogoClickCount(0), 1500);
+    }
+  };
+
   const isStaffLoggedIn = Boolean(currentUser || persistedUser);
 
   return (
@@ -150,7 +163,11 @@ export const PublicCatalogView: React.FC<PublicCatalogViewProps> = ({
       <header className="sticky top-0 z-30 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 px-4 py-3 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] shadow-md">
         <div className="max-w-6xl mx-auto flex items-center justify-between gap-3">
           {/* Logo & Brand */}
-          <div className="flex items-center gap-3">
+          <div
+            className="flex items-center gap-3 cursor-pointer select-none"
+            onClick={handleLogoClick}
+            title={onSellerLogin ? 'KUVO' : undefined}
+          >
             <div className="relative">
               <img
                 src={`${import.meta.env.BASE_URL}brand-logo.png`}
@@ -180,7 +197,7 @@ export const PublicCatalogView: React.FC<PublicCatalogViewProps> = ({
               <span className="hidden sm:inline">Compartir</span>
             </button>
 
-            {isStaffLoggedIn && onBackToPos ? (
+            {isStaffLoggedIn && onBackToPos && (
               <button
                 onClick={onBackToPos}
                 className="px-3.5 py-2 bg-kuvo-cream hover:bg-white text-kuvo-blue font-bold text-xs rounded-xl flex items-center gap-1.5 shadow-md transition-all active:scale-95 cursor-pointer"
@@ -188,16 +205,7 @@ export const PublicCatalogView: React.FC<PublicCatalogViewProps> = ({
                 <ArrowLeft className="w-3.5 h-3.5 stroke-[2.5]" />
                 <span>Volver al POS</span>
               </button>
-            ) : onSellerLogin ? (
-              <button
-                onClick={onSellerLogin}
-                className="px-3 py-2 bg-slate-800 hover:bg-slate-750 text-slate-300 hover:text-white font-medium text-xs rounded-xl flex items-center gap-1.5 border border-slate-700 transition-colors cursor-pointer"
-                title="Acceso para vendedores"
-              >
-                <LogIn className="w-3.5 h-3.5 text-kuvo-cream" />
-                <span className="text-xs font-semibold">Acceso Vendedor</span>
-              </button>
-            ) : null}
+            )}
           </div>
         </div>
       </header>
