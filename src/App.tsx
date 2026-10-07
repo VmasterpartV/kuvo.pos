@@ -18,50 +18,59 @@ import { UpdatePromptModal } from './components/common/UpdatePromptModal';
 import type { Sale } from './types/pos';
 import { RefreshCw } from 'lucide-react';
 
+const isCatalogPath = (): boolean => {
+  if (typeof window === 'undefined') return false;
+  const path = window.location.pathname.replace(/\/+$/, '');
+  const hash = window.location.hash.toLowerCase();
+  return path.endsWith('/catalogo') || hash === '#/catalogo' || hash === '#catalogo';
+};
+
 const MainApp: React.FC = () => {
   const { currentUser, persistedUser, authLoading, isUserAuthorized } = usePOS();
 
-  // Unauthenticated guests default to viewing the public catalog directly as a view (no query params needed).
-  const [guestView, setGuestView] = useState<'catalog' | 'login'>(() => {
-    if (typeof window === 'undefined') return 'catalog';
-    const hash = window.location.hash.toLowerCase();
-    return hash.includes('login') || hash.includes('admin') ? 'login' : 'catalog';
-  });
-
-  // Authenticated sellers can preview the public catalog view
-  const [isSellerPreviewingCatalog, setIsSellerPreviewingCatalog] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    return window.location.hash.includes('catalogo');
-  });
+  // Public catalog view is active when URL path is /catalogo
+  const [isCatalogRoute, setIsCatalogRoute] = useState<boolean>(isCatalogPath);
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('pos');
   const [isCartOpen, setIsCartOpen] = useState<boolean>(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState<boolean>(false);
   const [lastCompletedSale, setLastCompletedSale] = useState<Sale | null>(null);
 
-  // Clean any legacy '?catalogo' query parameter and listen to hash navigation
+  // Sync routing on browser navigation (Back / Forward buttons)
   useEffect(() => {
-    if (typeof window !== 'undefined' && window.location.search.includes('catalogo')) {
-      const url = new URL(window.location.href);
-      url.searchParams.delete('catalogo');
-      window.history.replaceState({}, '', url.pathname + (url.search ? url.search : '') + url.hash);
-    }
-
-    const handleHashChange = () => {
-      const hash = window.location.hash.toLowerCase();
-      if (hash.includes('login') || hash.includes('admin')) {
-        setGuestView('login');
-      }
+    const handleRouteSync = () => {
+      setIsCatalogRoute(isCatalogPath());
     };
-    window.addEventListener('hashchange', handleHashChange);
-    return () => window.removeEventListener('hashchange', handleHashChange);
+    window.addEventListener('popstate', handleRouteSync);
+    window.addEventListener('hashchange', handleRouteSync);
+    return () => {
+      window.removeEventListener('popstate', handleRouteSync);
+      window.removeEventListener('hashchange', handleRouteSync);
+    };
   }, []);
 
-  // If authenticated seller is previewing the public catalog view
-  if ((currentUser || persistedUser) && isUserAuthorized && isSellerPreviewingCatalog) {
+  const navigateToCatalog = () => {
+    setIsCatalogRoute(true);
+    if (typeof window !== 'undefined' && window.history.pushState) {
+      const baseUrl = import.meta.env.BASE_URL || '/';
+      const cleanBase = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
+      window.history.pushState({}, '', `${cleanBase}catalogo`);
+    }
+  };
+
+  const navigateToPos = () => {
+    setIsCatalogRoute(false);
+    if (typeof window !== 'undefined' && window.history.pushState) {
+      const baseUrl = import.meta.env.BASE_URL || '/';
+      window.history.pushState({}, '', baseUrl);
+    }
+  };
+
+  // If on /catalogo path, show the Public Catalog View
+  if (isCatalogRoute) {
     return (
       <PublicCatalogView
-        onBackToPos={() => setIsSellerPreviewingCatalog(false)}
+        onBackToPos={navigateToPos}
       />
     );
   }
@@ -88,17 +97,9 @@ const MainApp: React.FC = () => {
     );
   }
 
-  // If visitor is NOT authenticated:
-  // Public customers see the Catalog VIEW by default with zero params.
+  // If not authenticated via Google nor saved session, require Google Sign-in as normal
   if (!currentUser && !persistedUser) {
-    if (guestView === 'login') {
-      return <LoginView onOpenCatalog={() => setGuestView('catalog')} />;
-    }
-    return (
-      <PublicCatalogView
-        onSellerLogin={() => setGuestView('login')}
-      />
-    );
+    return <LoginView onOpenCatalog={navigateToCatalog} />;
   }
 
   // If authenticated but not authorized in the allowlist, show Unauthorized View
@@ -129,13 +130,13 @@ const MainApp: React.FC = () => {
           />
         )}
         {activeTab === 'inventory' && (
-          <ProductList onOpenPublicCatalog={() => setIsSellerPreviewingCatalog(true)} />
+          <ProductList onOpenPublicCatalog={navigateToCatalog} />
         )}
         {activeTab === 'calculator' && (
           <CalculatorView onNavigateToPos={() => setActiveTab('pos')} />
         )}
         {activeTab === 'sales' && <SalesHistory onNavigateToPos={() => setActiveTab('pos')} />}
-        {activeTab === 'settings' && <SettingsView onOpenPublicCatalog={() => setIsSellerPreviewingCatalog(true)} />}
+        {activeTab === 'settings' && <SettingsView onOpenPublicCatalog={navigateToCatalog} />}
       </main>
 
       {/* Cart Drawer */}
