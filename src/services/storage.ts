@@ -1,5 +1,10 @@
 import type { Product, Category, Sale, Location, Promotion, AuthorizedUser, CalculatorSettings } from '../types/pos';
-import { getFirebaseFirestore, getSavedFirebaseConfig } from './firebase';
+import {
+  getFirebaseFirestore,
+  getSavedFirebaseConfig,
+  isFirestoreMemoryCacheMode,
+  enableFirestoreMemoryCacheMode,
+} from './firebase';
 import {
   collection,
   doc,
@@ -488,6 +493,84 @@ export class DataManager {
   private syncPulseTimer: any = null;
 
   private isProcessingOutbox = false;
+
+  // ---- Firestore startup watchdog ----
+  // On some installed iPhone apps Firestore's IndexedDB cache hangs: no listener ever fires
+  // (not even from cache) and writes never finish, so the sync icon spins forever. If that
+  // happens while online, switch this device to the in-memory cache and reload once.
+  private watchdogStarted = false;
+
+  private startFirestoreWatchdog(): void {
+    if (this.watchdogStarted || isFirestoreMemoryCacheMode()) return;
+    this.watchdogStarted = true;
+    const check = () => {
+      if (Object.keys(this.snapshotStats).length > 0 || this.recentErrors.length > 0) return;
+      if (!navigator.onLine || document.visibilityState !== 'visible') {
+        setTimeout(check, 10000);
+        return;
+      }
+      console.warn('Firestore did not respond; switching to in-memory cache and reloading.');
+      enableFirestoreMemoryCacheMode();
+      window.location.reload();
+    };
+    setTimeout(check, 20000);
+  }
+
+  // ---- Public catalog "Relevancia" ranking ----
+  // Only sales and products confirmed in the cloud are used, so every staff device computes
+  // the same ranking and they never overwrite each other back and forth.
+  private cloudSalesForRanking: Sale[] | null = null;
+  private cloudProducts: Map<string, { name: string; rank?: number }> | null = null;
+  private rankSyncTimer: ReturnType<typeof setTimeout> | null = null;
+
+  private scheduleCatalogRankSync(): void {
+    if (this.rankSyncTimer) clearTimeout(this.rankSyncTimer);
+    this.rankSyncTimer = setTimeout(() => this.syncCatalogRanks(), 5000);
+  }
+
+  /**
+   * Writes each product's position (1 = best seller) to `catalogRank`. Only the order is
+   * published: products are publicly readable, so no sales quantities are ever stored there.
+   * Only runs on signed-in devices (sales are only readable when authenticated).
+   */
+  private syncCatalogRanks(): void {
+    const db = getFirebaseFirestore();
+    const sales = this.cloudSalesForRanking;
+    const cloudProducts = this.cloudProducts;
+    if (!db || !sales || !cloudProducts || cloudProducts.size === 0 || !navigator.onLine) return;
+
+    const sold = new Map<string, number>();
+    for (const sale of sales) {
+      if (sale.cancelledAt || sale.status === 'cancelled' || !Array.isArray(sale.items)) continue;
+      for (const item of sale.items) {
+        if (item.productId) sold.set(item.productId, (sold.get(item.productId) || 0) + (Number(item.quantity) || 1));
+      }
+    }
+
+    const ordered = [...cloudProducts.entries()].map(([id, v]) => ({ id, ...v })).sort(
+      (a, b) =>
+        (sold.get(b.id) || 0) - (sold.get(a.id) || 0) ||
+        (a.name || '').localeCompare(b.name || '') ||
+        a.id.localeCompare(b.id)
+    );
+
+    const changes: { id: string; rank: number }[] = [];
+    ordered.forEach((p, i) => {
+      const rank = i + 1;
+      if (p.rank !== rank) changes.push({ id: p.id, rank });
+    });
+    if (changes.length === 0) return;
+
+    this.runCloudWrite(async () => {
+      for (let i = 0; i < changes.length; i += 400) {
+        const batch = writeBatch(db);
+        for (const c of changes.slice(i, i + 400)) {
+          batch.update(doc(db, 'products', c.id), { catalogRank: c.rank });
+        }
+        await batch.commit();
+      }
+    }, `catalogRank(${changes.length})`);
+  }
   private pendingCountListeners: ((count: number) => void)[] = [];
 
   constructor() {
@@ -597,6 +680,7 @@ export class DataManager {
     return {
       build: (document.querySelector('script[type="module"][src]') as HTMLScriptElement | null)?.src.split('/').pop() || '?',
       online: navigator.onLine,
+      cache: isFirestoreMemoryCacheMode() ? 'memory' : 'indexeddb',
       isSyncing: this.isSyncing,
       activeSyncOps: this.activeSyncOps,
       openOps: [...this.openOps.values()].map((o) => ({ label: o.label, seconds: Math.round((now - o.startedAt) / 1000) })),
@@ -624,13 +708,26 @@ export class DataManager {
     const db = getFirebaseFirestore();
     if (!db) return;
     const opId = this.startSyncOp(label);
+    let ended = false;
+    const end = () => {
+      if (ended) return;
+      ended = true;
+      this.endSyncOp(opId);
+    };
+    // Firestore only resolves a write once the server acknowledges it; a write that never gets
+    // acknowledged must not keep the sync icon spinning forever (it still completes later).
+    const timeout = setTimeout(() => {
+      if (!ended) this.recordError(`${label}: sin confirmación del servidor tras 20 s`);
+      end();
+    }, 20000);
     op()
       .catch((e) => {
         console.error('Cloud write error:', e);
         this.recordError(`${label}: ${e?.code || ''} ${e?.message || e}`);
       })
       .finally(() => {
-        this.endSyncOp(opId);
+        clearTimeout(timeout);
+        end();
       });
   }
 
@@ -867,6 +964,8 @@ export class DataManager {
       };
     }
 
+    this.startFirestoreWatchdog();
+
     const colRef = collection(db, 'products');
     const unsub = onSnapshot(
       colRef,
@@ -884,6 +983,8 @@ export class DataManager {
 
         // 1. Exclude tombstoned products
         const nonDeleted = firestoreProducts.filter((p) => !isTombstoned('products', p.id));
+        this.cloudProducts = new Map(firestoreProducts.map((p) => [p.id, { name: p.name, rank: p.catalogRank }]));
+        this.scheduleCatalogRankSync();
 
         // 2. Merge with local products to protect offline stock changes
         const localCurrent = getLocalData<Product[]>(LOCAL_PRODUCTS_KEY, []);
@@ -1042,6 +1143,7 @@ export class DataManager {
 
         const firestoreIds = new Set<string>();
         const mergedSales: Sale[] = [];
+        const cloudSales: Sale[] = [];
 
         snapshot.forEach((docSnap) => {
           const raw = docSnap.data() as Sale;
@@ -1050,6 +1152,7 @@ export class DataManager {
           if (typeof raw?.createdAt !== 'number') return;
           const fsSale: Sale = { ...raw, id: raw.id || docSnap.id };
           firestoreIds.add(fsSale.id);
+          cloudSales.push(fsSale);
           const localSale = localMap.get(fsSale.id);
 
           // If locally cancelled and Firestore has not received the cancellation yet, keep local cancelled status
@@ -1123,6 +1226,8 @@ export class DataManager {
         uniqueSales.sort((a, b) => b.createdAt - a.createdAt);
         setLocalData(LOCAL_SALES_KEY, uniqueSales);
         this.notifySales(uniqueSales);
+        this.cloudSalesForRanking = cloudSales;
+        this.scheduleCatalogRankSync();
       },
       (error) => {
         console.warn('Firestore sales error:', error);

@@ -3,6 +3,7 @@ import {
   initializeFirestore,
   persistentLocalCache,
   persistentMultipleTabManager,
+  memoryLocalCache,
   collection,
   getDocsFromServer,
   limit,
@@ -114,6 +115,29 @@ export function getFirebaseApp(): FirebaseApp | null {
   }
 }
 
+export const FIRESTORE_MEMORY_CACHE_KEY = 'pos_firestore_memory_cache';
+
+export function isFirestoreMemoryCacheMode(): boolean {
+  return localStorage.getItem(FIRESTORE_MEMORY_CACHE_KEY) === '1';
+}
+
+/**
+ * Switches this device to Firestore's in-memory cache and drops the stuck IndexedDB cache.
+ * Takes effect on the next page load.
+ */
+export function enableFirestoreMemoryCacheMode(): void {
+  localStorage.setItem(FIRESTORE_MEMORY_CACHE_KEY, '1');
+  try {
+    const app = getFirebaseApp();
+    const projectId = app?.options.projectId;
+    if (projectId) {
+      indexedDB.deleteDatabase(`firestore/[DEFAULT]/${projectId}/main`);
+    }
+  } catch {
+    /* best effort */
+  }
+}
+
 export function getFirebaseFirestore(): Firestore | null {
   if (firestoreInstance) return firestoreInstance;
 
@@ -121,10 +145,16 @@ export function getFirebaseFirestore(): Firestore | null {
   if (!app) return null;
 
   try {
+    // Devices where the IndexedDB cache got stuck (seen on installed iPhone apps) run with an
+    // in-memory cache instead. The app keeps its own offline copy in localStorage plus a sync
+    // outbox, so Firestore's persistent cache is not needed for offline selling.
+    const useMemoryCache = localStorage.getItem(FIRESTORE_MEMORY_CACHE_KEY) === '1';
     firestoreInstance = initializeFirestore(app, {
-      localCache: persistentLocalCache({
-        tabManager: persistentMultipleTabManager(),
-      }),
+      localCache: useMemoryCache
+        ? memoryLocalCache()
+        : persistentLocalCache({
+            tabManager: persistentMultipleTabManager(),
+          }),
     });
     return firestoreInstance;
   } catch (error) {
