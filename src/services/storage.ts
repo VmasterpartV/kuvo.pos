@@ -504,7 +504,9 @@ export class DataManager {
     if (this.watchdogStarted || isFirestoreMemoryCacheMode()) return;
     this.watchdogStarted = true;
     const check = () => {
-      if (Object.keys(this.snapshotStats).length > 0 || this.recentErrors.length > 0) return;
+      // Only listener activity counts as "Firestore is alive": a snapshot or a listener error.
+      // Write timeouts (e.g. presence) are a symptom of the hang, not proof of life.
+      if (Object.keys(this.snapshotStats).length > 0 || this.lastFirestoreError) return;
       if (!navigator.onLine || document.visibilityState !== 'visible') {
         setTimeout(check, 10000);
         return;
