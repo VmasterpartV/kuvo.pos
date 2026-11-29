@@ -544,16 +544,70 @@ export class DataManager {
     }
   }
 
-  public startSyncOp(): void {
+  // ---- Sync diagnostics (shown in Settings to debug devices we cannot inspect) ----
+  private opSeq = 0;
+  private openOps = new Map<number, { label: string; startedAt: number }>();
+  private snapshotStats: Record<string, { count: number; lastAt: number; docs: number; fromCache: boolean; pendingWrites: boolean }> = {};
+  private recentErrors: { at: number; msg: string }[] = [];
+
+  public startSyncOp(label: string = 'op'): number {
+    const id = ++this.opSeq;
+    this.openOps.set(id, { label, startedAt: Date.now() });
     this.activeSyncOps++;
     this.setSyncing(true);
+    return id;
   }
 
-  public endSyncOp(): void {
+  public endSyncOp(id?: number): void {
+    if (id !== undefined) this.openOps.delete(id);
     this.activeSyncOps = Math.max(0, this.activeSyncOps - 1);
     if (this.activeSyncOps === 0) {
       this.setSyncing(false);
     }
+  }
+
+  private recordSnapshot(name: string, snapshot: { size: number; metadata: { fromCache: boolean; hasPendingWrites: boolean } }): void {
+    const prev = this.snapshotStats[name];
+    this.snapshotStats[name] = {
+      count: (prev?.count || 0) + 1,
+      lastAt: Date.now(),
+      docs: snapshot.size,
+      fromCache: snapshot.metadata.fromCache,
+      pendingWrites: snapshot.metadata.hasPendingWrites,
+    };
+    this.pulseSync();
+  }
+
+  private recordError(msg: string): void {
+    this.recentErrors.unshift({ at: Date.now(), msg: String(msg).slice(0, 200) });
+    this.recentErrors = this.recentErrors.slice(0, 8);
+  }
+
+  public getSyncDiagnostics() {
+    let localStorageChars = 0;
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i) || '';
+        localStorageChars += k.length + (localStorage.getItem(k)?.length || 0);
+      }
+    } catch {
+      /* ignore */
+    }
+    const now = Date.now();
+    return {
+      build: (document.querySelector('script[type="module"][src]') as HTMLScriptElement | null)?.src.split('/').pop() || '?',
+      online: navigator.onLine,
+      isSyncing: this.isSyncing,
+      activeSyncOps: this.activeSyncOps,
+      openOps: [...this.openOps.values()].map((o) => ({ label: o.label, seconds: Math.round((now - o.startedAt) / 1000) })),
+      outbox: getSyncOutbox().length,
+      snapshots: Object.fromEntries(
+        Object.entries(this.snapshotStats).map(([k, v]) => [k, { ...v, agoSeconds: Math.round((now - v.lastAt) / 1000) }])
+      ),
+      lastFirestoreError: this.lastFirestoreError,
+      recentErrors: this.recentErrors.map((e) => ({ agoSeconds: Math.round((now - e.at) / 1000), msg: e.msg })),
+      localStorageKB: Math.round((localStorageChars * 2) / 1024),
+    };
   }
 
   public pulseSync(): void {
@@ -566,16 +620,17 @@ export class DataManager {
     }, 1200);
   }
 
-  public runCloudWrite(op: () => Promise<any>): void {
+  public runCloudWrite(op: () => Promise<any>, label: string = 'cloud-write'): void {
     const db = getFirebaseFirestore();
     if (!db) return;
-    this.startSyncOp();
+    const opId = this.startSyncOp(label);
     op()
       .catch((e) => {
         console.error('Cloud write error:', e);
+        this.recordError(`${label}: ${e?.code || ''} ${e?.message || e}`);
       })
       .finally(() => {
-        this.endSyncOp();
+        this.endSyncOp(opId);
       });
   }
 
@@ -597,6 +652,7 @@ export class DataManager {
   }
 
   private notifyFirestoreError(error: string | null) {
+    if (error) this.recordError(error);
     this.lastFirestoreError = error;
     for (const listener of this.firestoreErrorListeners) {
       listener(error);
@@ -619,7 +675,7 @@ export class DataManager {
     }
 
     this.isProcessingOutbox = true;
-    this.startSyncOp();
+    const outboxOpId = this.startSyncOp(`outbox(${outbox.length})`);
 
     try {
       const remaining: SyncEvent[] = [];
@@ -734,7 +790,7 @@ export class DataManager {
       this.notifyPendingCount();
     } finally {
       this.isProcessingOutbox = false;
-      this.endSyncOp();
+      this.endSyncOp(outboxOpId);
     }
   }
 
@@ -759,7 +815,7 @@ export class DataManager {
       colRef,
       (snapshot) => {
         this.notifyFirestoreError(null);
-        this.pulseSync();
+        this.recordSnapshot('locations', snapshot);
         const firestoreLocations: Location[] = [];
         snapshot.forEach((docSnap) => {
           firestoreLocations.push(docSnap.data() as Location);
@@ -816,7 +872,7 @@ export class DataManager {
       colRef,
       (snapshot) => {
         this.notifyFirestoreError(null);
-        this.pulseSync();
+        this.recordSnapshot('products', snapshot);
         const firestoreProducts: Product[] = [];
         snapshot.forEach((docSnap) => {
           const data = docSnap.data() as Product;
@@ -925,7 +981,7 @@ export class DataManager {
       colRef,
       (snapshot) => {
         this.notifyFirestoreError(null);
-        this.pulseSync();
+        this.recordSnapshot('categories', snapshot);
         const firestoreCategories: Category[] = [];
         snapshot.forEach((docSnap) => {
           firestoreCategories.push(docSnap.data() as Category);
@@ -980,7 +1036,7 @@ export class DataManager {
       colRef,
       (snapshot) => {
         this.notifyFirestoreError(null);
-        this.pulseSync();
+        this.recordSnapshot('sales', snapshot);
         const currentLocal = getLocalData<Sale[]>(LOCAL_SALES_KEY, []);
         const localMap = new Map(currentLocal.map((s) => [s.id, s]));
 
@@ -1061,7 +1117,7 @@ export class DataManager {
             const counterRef = doc(db, 'metadata', 'counters');
             batch.set(counterRef, { lastFolioNumber: maxFolioNumber, updatedAt: Date.now() }, { merge: true });
             await batch.commit();
-          });
+          }, `folios(${salesToUpdateInDb.map((s) => s.folio).join(',')})`);
         }
 
         uniqueSales.sort((a, b) => b.createdAt - a.createdAt);
@@ -1100,7 +1156,7 @@ export class DataManager {
       colRef,
       (snapshot) => {
         this.notifyFirestoreError(null);
-        this.pulseSync();
+        this.recordSnapshot('promotions', snapshot);
         const firestorePromotions: Promotion[] = [];
         snapshot.forEach((docSnap) => {
           firestorePromotions.push(docSnap.data() as Promotion);
@@ -1151,7 +1207,7 @@ export class DataManager {
     const unsub = onSnapshot(
       colRef,
       (snapshot) => {
-        this.pulseSync();
+        this.recordSnapshot('authorized_users', snapshot);
         this.notifyFirestoreError(null);
         const users: AuthorizedUser[] = [];
         snapshot.forEach((docSnap) => {
@@ -1524,7 +1580,8 @@ export class DataManager {
       this.runCloudWrite(() =>
         updateDoc(doc(db, 'authorized_users', sanitizedEmail), presenceData).catch((e) => {
           if (e?.code !== 'not-found') throw e;
-        })
+        }),
+        'presence'
       );
     }
   }

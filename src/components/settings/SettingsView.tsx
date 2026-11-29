@@ -5,6 +5,7 @@ import { AnalyticsView } from '../analytics/AnalyticsView';
 import { ShareCatalogModal } from '../catalog/ShareCatalogModal';
 import { CalculatorSettingsModal } from '../calculator/CalculatorSettingsModal';
 import { useUpdate } from '../../context/UpdateContext';
+import { SyncDiagnostics } from './SyncDiagnostics';
 import {
   Cloud,
   Wifi,
@@ -299,6 +300,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenPublicCatalog 
           </div>
         </div>
       </div>
+
+      <SyncDiagnostics />
 
       {/* 5. Actualizaciones de la App (PWA) */}
       <div className="bg-slate-850 border border-slate-800 rounded-3xl p-4 sm:p-5 flex items-center justify-between shadow-xs">
