@@ -802,7 +802,11 @@ export class DataManager {
         this.pulseSync();
         const firestoreProducts: Product[] = [];
         snapshot.forEach((docSnap) => {
-          firestoreProducts.push(docSnap.data() as Product);
+          const data = docSnap.data() as Product;
+          // Skip incomplete docs (e.g. stock-only docs left by sales of deleted products):
+          // they have no name/price and would crash sorting and rendering.
+          if (typeof data?.name !== 'string' || typeof data?.price !== 'number') return;
+          firestoreProducts.push({ ...data, id: data.id || docSnap.id });
         });
 
         // 1. Exclude tombstoned products
@@ -860,7 +864,7 @@ export class DataManager {
           }
         }
 
-        mergedProducts.sort((a, b) => a.name.localeCompare(b.name));
+        mergedProducts.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
         setLocalData(LOCAL_PRODUCTS_KEY, mergedProducts);
         this.notifyProducts(mergedProducts);
       },
