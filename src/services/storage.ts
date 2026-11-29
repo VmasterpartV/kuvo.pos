@@ -10,6 +10,8 @@ import {
   increment,
   getDocs,
   runTransaction,
+  type Firestore,
+  type Transaction,
   type Unsubscribe,
 } from 'firebase/firestore';
 
@@ -421,6 +423,33 @@ export function cleanFirestoreData<T>(input: T): T {
   return input;
 }
 
+type StockItem = { productId: string; quantity: number };
+
+/**
+ * Reads the product docs referenced by a sale inside a transaction and returns the ids that exist.
+ * Stock must only be adjusted on existing products: a merge-write on a deleted product would
+ * recreate it as a nameless stock-only doc, which breaks the product list and public catalog.
+ */
+async function readExistingProductIds(tx: Transaction, db: Firestore, items: StockItem[]): Promise<Set<string>> {
+  const ids = [...new Set(items.map((i) => i.productId).filter(Boolean))];
+  const snaps = await Promise.all(ids.map((id) => tx.get(doc(db, 'products', id))));
+  return new Set(snaps.filter((s) => s.exists()).map((s) => s.id));
+}
+
+function applyStockDeltas(tx: Transaction, db: Firestore, items: StockItem[], existing: Set<string>, sign: 1 | -1): void {
+  const totals = new Map<string, number>();
+  for (const item of items) {
+    if (!existing.has(item.productId)) continue;
+    totals.set(item.productId, (totals.get(item.productId) || 0) + (item.quantity || 0));
+  }
+  for (const [productId, qty] of totals) {
+    tx.update(doc(db, 'products', productId), {
+      stock: increment(sign * qty),
+      updatedAt: Date.now(),
+    });
+  }
+}
+
 // Ensure catalog migrations are handled without polluting clean devices with sample data
 export function ensureInitialCatalog(): void {
   const version = localStorage.getItem(CATALOG_VERSION_KEY);
@@ -600,27 +629,16 @@ export class DataManager {
             case 'SALE_CREATED': {
               const sale = event.payload.sale as Sale;
               const items = (event.payload.items || []) as { productId: string; quantity: number }[];
-              const batch = writeBatch(db);
-              batch.set(doc(db, 'sales', sale.id), cleanFirestoreData(sale));
-
-              for (const item of items) {
-                const prodRef = doc(db, 'products', item.productId);
-                batch.set(
-                  prodRef,
-                  {
-                    stock: increment(-item.quantity),
-                    updatedAt: Date.now(),
-                  },
-                  { merge: true }
-                );
-              }
-              await batch.commit();
+              await runTransaction(db, async (tx) => {
+                const existing = await readExistingProductIds(tx, db, items);
+                tx.set(doc(db, 'sales', sale.id), cleanFirestoreData(sale));
+                applyStockDeltas(tx, db, items, existing, -1);
+              });
               break;
             }
 
             case 'SALE_CANCELLED': {
               const { saleId, cancelledAt, cancellationReason, items } = event.payload;
-              const batch = writeBatch(db);
               const cancelData: Record<string, any> = {
                 status: 'cancelled',
                 cancelledAt: cancelledAt || Date.now(),
@@ -628,20 +646,12 @@ export class DataManager {
               if (cancellationReason) {
                 cancelData.cancellationReason = cancellationReason;
               }
-              batch.set(doc(db, 'sales', saleId), cancelData, { merge: true });
-
-              for (const item of (items || [])) {
-                const prodRef = doc(db, 'products', item.productId);
-                batch.set(
-                  prodRef,
-                  {
-                    stock: increment(item.quantity),
-                    updatedAt: Date.now(),
-                  },
-                  { merge: true }
-                );
-              }
-              await batch.commit();
+              const cancelItems = (items || []) as { productId: string; quantity: number }[];
+              await runTransaction(db, async (tx) => {
+                const existing = await readExistingProductIds(tx, db, cancelItems);
+                tx.set(doc(db, 'sales', saleId), cancelData, { merge: true });
+                applyStockDeltas(tx, db, cancelItems, existing, 1);
+              });
               break;
             }
 
