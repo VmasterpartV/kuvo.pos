@@ -13,8 +13,33 @@ import {
   ArrowLeft,
   Share2,
   Sparkles,
+  ArrowUpDown,
+  ChevronDown,
 } from 'lucide-react';
 import { ShareCatalogModal } from './ShareCatalogModal';
+
+type CatalogSort = 'relevance' | 'newest' | 'az';
+
+const SORT_OPTIONS: { value: CatalogSort; label: string }[] = [
+  { value: 'relevance', label: 'Relevancia' },
+  { value: 'newest', label: 'Más nuevos' },
+  { value: 'az', label: 'A–Z' },
+];
+
+const byName = (a: Product, b: Product) => (a.name || '').localeCompare(b.name || '', 'es');
+
+function compareForCatalog(a: Product, b: Product, sortBy: CatalogSort): number {
+  if (sortBy === 'newest') {
+    return (b.createdAt || 0) - (a.createdAt || 0) || byName(a, b);
+  }
+  if (sortBy === 'relevance') {
+    // Products without a rank yet (new ones) go after ranked ones.
+    const ra = a.catalogRank ?? Number.MAX_SAFE_INTEGER;
+    const rb = b.catalogRank ?? Number.MAX_SAFE_INTEGER;
+    return ra - rb || byName(a, b);
+  }
+  return byName(a, b);
+}
 
 interface PublicCatalogViewProps {
   onBackToPos?: () => void;
@@ -70,6 +95,7 @@ export const PublicCatalogView: React.FC<PublicCatalogViewProps> = ({
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('all');
+  const [sortBy, setSortBy] = useState<CatalogSort>('relevance');
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [activePhotoIndex, setActivePhotoIndex] = useState(0);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
@@ -107,7 +133,7 @@ export const PublicCatalogView: React.FC<PublicCatalogViewProps> = ({
       // Search filter (name, SKU, description)
       if (searchQuery.trim()) {
         const query = searchQuery.toLowerCase().trim();
-        const matchesName = p.name.toLowerCase().includes(query);
+        const matchesName = (p.name || '').toLowerCase().includes(query);
         const matchesSku = p.sku ? p.sku.toLowerCase().includes(query) : false;
         const matchesDesc = p.description ? p.description.toLowerCase().includes(query) : false;
         if (!matchesName && !matchesSku && !matchesDesc) {
@@ -116,8 +142,8 @@ export const PublicCatalogView: React.FC<PublicCatalogViewProps> = ({
       }
 
       return true;
-    });
-  }, [catalogVisibleProducts, selectedCategoryId, searchQuery]);
+    }).sort((a, b) => compareForCatalog(a, b, sortBy));
+  }, [catalogVisibleProducts, selectedCategoryId, searchQuery, sortBy]);
 
   // Category counts
   const categoryCounts = useMemo(() => {
@@ -212,8 +238,9 @@ export const PublicCatalogView: React.FC<PublicCatalogViewProps> = ({
 
       {/* Main Content Area */}
       <main className="flex-1 max-w-6xl w-full mx-auto p-4 sm:p-6 space-y-5">
-        {/* Search Bar */}
-        <div className="relative">
+        {/* Search Bar + Sort */}
+        <div className="flex items-stretch gap-2">
+        <div className="relative flex-1 min-w-0">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
@@ -231,6 +258,23 @@ export const PublicCatalogView: React.FC<PublicCatalogViewProps> = ({
               <X className="w-3.5 h-3.5" />
             </button>
           )}
+        </div>
+          <div className="relative shrink-0">
+            <ArrowUpDown className="w-3.5 h-3.5 text-kuvo-cream absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as CatalogSort)}
+              aria-label="Ordenar productos"
+              className="h-full appearance-none bg-slate-850 border border-slate-750 focus:border-kuvo-cream/60 rounded-2xl pl-8 pr-8 text-xs font-semibold text-slate-200 focus:outline-none cursor-pointer"
+            >
+              {SORT_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          </div>
         </div>
 
         {/* Category Filter Pills (Horizontal Scroll) */}

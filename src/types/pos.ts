@@ -32,6 +32,8 @@ export interface Product {
   images?: string[];
   description?: string;
   showInCatalog?: boolean;
+  /** Public catalog "Relevancia" position (1 = first). Derived from sales; holds no sales figures. */
+  catalogRank?: number;
   createdAt: number;
   updatedAt: number;
 }
