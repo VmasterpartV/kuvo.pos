@@ -156,6 +156,15 @@ export const PublicCatalogView: React.FC<PublicCatalogViewProps> = ({
     return counts;
   }, [catalogVisibleProducts]);
 
+  // Category pills: most products first, then by name
+  const sortedCategories = useMemo(() => {
+    return [...effectiveCategories].sort(
+      (a, b) =>
+        (categoryCounts[b.id] || 0) - (categoryCounts[a.id] || 0) ||
+        (a.name || '').localeCompare(b.name || '', 'es')
+    );
+  }, [effectiveCategories, categoryCounts]);
+
   // Handle image list for a product (fallback to single imageUrl)
   const getProductImages = (product: Product): string[] => {
     if (product.images && product.images.length > 0) {
@@ -299,7 +308,7 @@ export const PublicCatalogView: React.FC<PublicCatalogViewProps> = ({
             </span>
           </button>
 
-          {effectiveCategories.map((cat) => {
+          {sortedCategories.map((cat) => {
             const count = categoryCounts[cat.id] || 0;
             const isSelected = selectedCategoryId === cat.id;
             return (
