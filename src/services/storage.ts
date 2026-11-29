@@ -10,6 +10,7 @@ import {
   increment,
   getDocs,
   runTransaction,
+  updateDoc,
   type Firestore,
   type Transaction,
   type Unsubscribe,
@@ -1138,7 +1139,12 @@ export class DataManager {
         this.notifyFirestoreError(null);
         const users: AuthorizedUser[] = [];
         snapshot.forEach((docSnap) => {
-          users.push(docSnap.data() as AuthorizedUser);
+          const data = docSnap.data() as Partial<AuthorizedUser>;
+          // Skip incomplete docs (e.g. presence-only docs with just lastSeenAt): without
+          // email/role/status they would crash the list and lock every user out.
+          if (!data?.role || !data?.status) return;
+          const email = (typeof data.email === 'string' && data.email ? data.email : docSnap.id).toLowerCase().trim();
+          users.push({ ...(data as AuthorizedUser), email });
         });
 
         const activeUsers = users.filter((u) => !isTombstoned('authorized_users', u.email.toLowerCase().trim()));
@@ -1497,7 +1503,13 @@ export class DataManager {
       if (locationName) {
         presenceData.lastSeenLocationName = locationName;
       }
-      this.runCloudWrite(() => setDoc(doc(db, 'authorized_users', sanitizedEmail), presenceData, { merge: true }));
+      // updateDoc (not a merge-set) so a deleted user is never recreated as an email-less
+      // presence-only doc, which would break loading the authorized users list for everyone.
+      this.runCloudWrite(() =>
+        updateDoc(doc(db, 'authorized_users', sanitizedEmail), presenceData).catch((e) => {
+          if (e?.code !== 'not-found') throw e;
+        })
+      );
     }
   }
 
