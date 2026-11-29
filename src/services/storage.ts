@@ -649,8 +649,14 @@ export class DataManager {
               }
               const cancelItems = (items || []) as { productId: string; quantity: number }[];
               await runTransaction(db, async (tx) => {
+                const saleRef = doc(db, 'sales', saleId);
+                const saleSnap = await tx.get(saleRef);
+                // If the sale is not in the cloud there is nothing to cancel or restock there.
+                // A merge-set here would create a sale doc with only status/folio, which then
+                // collides with real folios and makes every device renumber in a loop.
+                if (!saleSnap.exists()) return;
                 const existing = await readExistingProductIds(tx, db, cancelItems);
-                tx.set(doc(db, 'sales', saleId), cancelData, { merge: true });
+                tx.update(saleRef, cancelData);
                 applyStockDeltas(tx, db, cancelItems, existing, 1);
               });
               break;
@@ -982,7 +988,11 @@ export class DataManager {
         const mergedSales: Sale[] = [];
 
         snapshot.forEach((docSnap) => {
-          const fsSale = docSnap.data() as Sale;
+          const raw = docSnap.data() as Sale;
+          // Skip incomplete docs (e.g. only status/cancelledAt/folio, left by cancelling a sale
+          // that was not in the cloud). They have no createdAt, break sorting and steal folios.
+          if (typeof raw?.createdAt !== 'number') return;
+          const fsSale: Sale = { ...raw, id: raw.id || docSnap.id };
           firestoreIds.add(fsSale.id);
           const localSale = localMap.get(fsSale.id);
 
@@ -995,7 +1005,9 @@ export class DataManager {
         });
 
         // Sync local sales not yet in Firestore (made offline / pending outbox)
-        const unsynced = currentLocal.filter((s) => !firestoreIds.has(s.id));
+        const unsynced = currentLocal.filter(
+          (s) => s?.id && typeof s.createdAt === 'number' && !firestoreIds.has(s.id)
+        );
         for (const s of unsynced) {
           mergedSales.push(s);
         }
@@ -1029,7 +1041,11 @@ export class DataManager {
           if (!s.folio || seenFolios.has(s.folio)) {
             maxFolioNumber += 1;
             s.folio = `#T-${maxFolioNumber.toString().padStart(4, '0')}`;
-            salesToUpdateInDb.push(s);
+            // Only write folios back for sales that exist in the cloud; local-only sales get
+            // their folio uploaded with the sale itself.
+            if (firestoreIds.has(s.id)) {
+              salesToUpdateInDb.push(s);
+            }
           }
           if (s.folio) {
             seenFolios.add(s.folio);
@@ -1040,7 +1056,7 @@ export class DataManager {
           this.runCloudWrite(async () => {
             const batch = writeBatch(db);
             for (const s of salesToUpdateInDb) {
-              batch.set(doc(db, 'sales', s.id), { folio: s.folio }, { merge: true });
+              batch.update(doc(db, 'sales', s.id), { folio: s.folio });
             }
             const counterRef = doc(db, 'metadata', 'counters');
             batch.set(counterRef, { lastFolioNumber: maxFolioNumber, updatedAt: Date.now() }, { merge: true });
