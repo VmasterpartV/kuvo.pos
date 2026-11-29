@@ -122,12 +122,21 @@ export function queueSyncEvent(type: SyncEventType, entityId: string, payload?: 
   return newEvent;
 }
 
+// localStorage can be full (iPhone ~5 MB): small settings writes must never crash the app.
+function safeSetItem(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch (e) {
+    console.error(`Error saving ${key} to localStorage:`, e);
+  }
+}
+
 // ----------------- Device Management -----------------
 export function getDeviceId(): string {
   let id = localStorage.getItem(DEVICE_ID_KEY);
   if (!id) {
     id = 'dev_' + Math.random().toString(36).substring(2, 9) + '_' + Date.now().toString(36);
-    localStorage.setItem(DEVICE_ID_KEY, id);
+    safeSetItem(DEVICE_ID_KEY, id);
   }
   return id;
 }
@@ -137,7 +146,7 @@ export function getDeviceName(): string {
 }
 
 export function setDeviceName(name: string): void {
-  localStorage.setItem(DEVICE_NAME_KEY, name.trim());
+  safeSetItem(DEVICE_NAME_KEY, name.trim());
 }
 
 // ----------------- Active Location Helpers -----------------
@@ -147,7 +156,7 @@ export function getActiveLocationId(): string {
 }
 
 export function setActiveLocationId(id: string): void {
-  localStorage.setItem(ACTIVE_LOCATION_KEY, id);
+  safeSetItem(ACTIVE_LOCATION_KEY, id);
 }
 
 // ----------------- 3D Calculator Settings -----------------
@@ -464,7 +473,7 @@ export function ensureInitialCatalog(): void {
     if (existingProds.length > 0) {
       // Migrate existing products: update any llaveros at $50 to $40
       const updated = existingProds.map((p) => {
-        const isLlavero = p.categoryId === 'cat_llaveros' || p.name.toLowerCase().includes('llavero');
+        const isLlavero = p.categoryId === 'cat_llaveros' || (p.name || '').toLowerCase().includes('llavero');
         if (isLlavero && p.price === 50) {
           return { ...p, price: 40, updatedAt: Date.now() };
         }
@@ -472,7 +481,7 @@ export function ensureInitialCatalog(): void {
       });
       setLocalData(LOCAL_PRODUCTS_KEY, updated);
     }
-    localStorage.setItem(CATALOG_VERSION_KEY, CURRENT_VERSION);
+    safeSetItem(CATALOG_VERSION_KEY, CURRENT_VERSION);
   }
 }
 
@@ -499,21 +508,35 @@ export class DataManager {
   // (not even from cache) and writes never finish, so the sync icon spins forever. If that
   // happens while online, switch this device to the in-memory cache and reload once.
   private watchdogStarted = false;
+  private watchdogState = 'sin iniciar';
 
   private startFirestoreWatchdog(): void {
     if (this.watchdogStarted || isFirestoreMemoryCacheMode()) return;
     this.watchdogStarted = true;
+    this.watchdogState = 'esperando respuesta';
     const check = () => {
       // Only listener activity counts as "Firestore is alive": a snapshot or a listener error.
       // Write timeouts (e.g. presence) are a symptom of the hang, not proof of life.
-      if (Object.keys(this.snapshotStats).length > 0 || this.lastFirestoreError) return;
+      if (Object.keys(this.snapshotStats).length > 0 || this.lastFirestoreError) {
+        this.watchdogState = 'Firestore respondió';
+        return;
+      }
       if (!navigator.onLine || document.visibilityState !== 'visible') {
         setTimeout(check, 10000);
         return;
       }
+      this.watchdogState = 'sin respuesta: cambiando a memoria';
       console.warn('Firestore did not respond; switching to in-memory cache and reloading.');
-      enableFirestoreMemoryCacheMode();
-      window.location.reload();
+      try {
+        // Reload only if the flag stuck, otherwise we would reload in a loop.
+        if (enableFirestoreMemoryCacheMode()) {
+          window.location.reload();
+        } else {
+          this.recordError('No se pudo activar el modo memoria (no se guardó la marca)');
+        }
+      } catch (e: any) {
+        this.recordError(`Vigilante: ${e?.message || e}`);
+      }
     };
     setTimeout(check, 20000);
   }
@@ -683,6 +706,7 @@ export class DataManager {
       build: (document.querySelector('script[type="module"][src]') as HTMLScriptElement | null)?.src.split('/').pop() || '?',
       online: navigator.onLine,
       cache: isFirestoreMemoryCacheMode() ? 'memory' : 'indexeddb',
+      watchdog: this.watchdogState,
       isSyncing: this.isSyncing,
       activeSyncOps: this.activeSyncOps,
       openOps: [...this.openOps.values()].map((o) => ({ label: o.label, seconds: Math.round((now - o.startedAt) / 1000) })),
@@ -1827,3 +1851,6 @@ export class DataManager {
 }
 
 export const dataManager = new DataManager();
+
+// Lets support read the sync state from the browser console: __kuvoSyncDiagnostics()
+(window as any).__kuvoSyncDiagnostics = () => dataManager.getSyncDiagnostics();

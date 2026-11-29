@@ -46,7 +46,11 @@ export function savePersistedUserSession(user: { uid: string; displayName?: stri
     photoURL: user.photoURL || undefined,
     lastLoginAt: Date.now(),
   };
-  localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  try {
+    localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  } catch (e) {
+    console.error('localStorage full:', e);
+  }
   return session;
 }
 
@@ -83,7 +87,11 @@ export function getSavedFirebaseConfig(): FirebaseConfig | null {
 }
 
 export function saveFirebaseConfig(config: FirebaseConfig): void {
-  localStorage.setItem(CONFIG_KEY, JSON.stringify(config));
+  try {
+    localStorage.setItem(CONFIG_KEY, JSON.stringify(config));
+  } catch (e) {
+    console.error('localStorage full:', e);
+  }
 }
 
 export function clearFirebaseConfig(): void {
@@ -117,16 +125,30 @@ export function getFirebaseApp(): FirebaseApp | null {
 
 export const FIRESTORE_MEMORY_CACHE_KEY = 'pos_firestore_memory_cache';
 
+// The flag also lives in a cookie: the devices that need it are exactly the ones whose
+// localStorage is full (iPhone ~5 MB limit), where localStorage.setItem throws.
+const MEMORY_CACHE_COOKIE = `${FIRESTORE_MEMORY_CACHE_KEY}=1`;
+
 export function isFirestoreMemoryCacheMode(): boolean {
-  return localStorage.getItem(FIRESTORE_MEMORY_CACHE_KEY) === '1';
+  try {
+    if (localStorage.getItem(FIRESTORE_MEMORY_CACHE_KEY) === '1') return true;
+  } catch {
+    /* ignore */
+  }
+  return document.cookie.split(';').some((c) => c.trim() === MEMORY_CACHE_COOKIE);
 }
 
 /**
  * Switches this device to Firestore's in-memory cache and drops the stuck IndexedDB cache.
- * Takes effect on the next page load.
+ * Takes effect on the next page load. Returns whether the flag was persisted.
  */
-export function enableFirestoreMemoryCacheMode(): void {
-  localStorage.setItem(FIRESTORE_MEMORY_CACHE_KEY, '1');
+export function enableFirestoreMemoryCacheMode(): boolean {
+  document.cookie = `${MEMORY_CACHE_COOKIE}; max-age=${60 * 60 * 24 * 365 * 5}; path=/; SameSite=Lax`;
+  try {
+    localStorage.setItem(FIRESTORE_MEMORY_CACHE_KEY, '1');
+  } catch {
+    /* localStorage full: the cookie is enough */
+  }
   try {
     const app = getFirebaseApp();
     const projectId = app?.options.projectId;
@@ -136,6 +158,7 @@ export function enableFirestoreMemoryCacheMode(): void {
   } catch {
     /* best effort */
   }
+  return isFirestoreMemoryCacheMode();
 }
 
 export function getFirebaseFirestore(): Firestore | null {
@@ -148,7 +171,7 @@ export function getFirebaseFirestore(): Firestore | null {
     // Devices where the IndexedDB cache got stuck (seen on installed iPhone apps) run with an
     // in-memory cache instead. The app keeps its own offline copy in localStorage plus a sync
     // outbox, so Firestore's persistent cache is not needed for offline selling.
-    const useMemoryCache = localStorage.getItem(FIRESTORE_MEMORY_CACHE_KEY) === '1';
+    const useMemoryCache = isFirestoreMemoryCacheMode();
     firestoreInstance = initializeFirestore(app, {
       localCache: useMemoryCache
         ? memoryLocalCache()
