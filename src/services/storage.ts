@@ -1,4 +1,5 @@
 import type { Product, Category, Sale, Location, Promotion, AuthorizedUser, CalculatorSettings } from '../types/pos';
+import { loadAllProductImages, saveProductImages, type ProductImages } from './imageStore';
 import {
   getFirebaseFirestore,
   getSavedFirebaseConfig,
@@ -404,7 +405,70 @@ export function getLocalData<T>(key: string, fallback: T): T {
   }
 }
 
+// ---- Product photos live in IndexedDB, not localStorage ----
+// localStorage keeps products with a placeholder instead of the photo data; the photos are kept
+// in memory and in IndexedDB (imageStore.ts) and put back before products reach the UI.
+const IMG_PLACEHOLDER = '@idb';
+const productImageCache = new Map<string, ProductImages>();
+
+function hasRealImages(p: Product): boolean {
+  return (
+    (typeof p.imageUrl === 'string' && p.imageUrl !== '' && p.imageUrl !== IMG_PLACEHOLDER) ||
+    (Array.isArray(p.images) && p.images.length > 0 && p.images[0] !== IMG_PLACEHOLDER)
+  );
+}
+
+function hasPlaceholder(p: Product): boolean {
+  return p.imageUrl === IMG_PLACEHOLDER || (Array.isArray(p.images) && p.images[0] === IMG_PLACEHOLDER);
+}
+
+/** Moves photos out of the products into the image cache; returns the products with placeholders. */
+function stripProductImages(products: Product[]): Product[] {
+  const changes: [string, ProductImages | null][] = [];
+  const stripped = products.map((p) => {
+    if (!p || !p.id) return p;
+    if (hasPlaceholder(p)) return p; // photos already in the cache, unchanged
+    if (hasRealImages(p)) {
+      const imgs: ProductImages = {};
+      if (p.imageUrl) imgs.imageUrl = p.imageUrl;
+      if (p.images && p.images.length > 0) imgs.images = p.images;
+      const prev = productImageCache.get(p.id);
+      if (!prev || prev.imageUrl !== imgs.imageUrl || JSON.stringify(prev.images) !== JSON.stringify(imgs.images)) {
+        productImageCache.set(p.id, imgs);
+        changes.push([p.id, imgs]);
+      }
+      return {
+        ...p,
+        imageUrl: imgs.imageUrl ? IMG_PLACEHOLDER : undefined,
+        images: imgs.images ? [IMG_PLACEHOLDER] : undefined,
+      };
+    }
+    // Product without photos: drop any cached ones.
+    if (productImageCache.has(p.id)) {
+      productImageCache.delete(p.id);
+      changes.push([p.id, null]);
+    }
+    return p;
+  });
+  if (changes.length > 0) void saveProductImages(changes);
+  return stripped;
+}
+
+/** Puts the photos back into products that carry placeholders. */
+export function restoreProductImages(p: Product): Product {
+  if (!p || !hasPlaceholder(p)) return p;
+  const imgs = productImageCache.get(p.id);
+  return {
+    ...p,
+    imageUrl: p.imageUrl === IMG_PLACEHOLDER ? imgs?.imageUrl : p.imageUrl,
+    images: Array.isArray(p.images) && p.images[0] === IMG_PLACEHOLDER ? imgs?.images : p.images,
+  };
+}
+
 export function setLocalData<T>(key: string, data: T): void {
+  if (key === LOCAL_PRODUCTS_KEY && Array.isArray(data)) {
+    data = stripProductImages(data as unknown as Product[]) as unknown as T;
+  }
   try {
     localStorage.setItem(key, JSON.stringify(data));
   } catch (e) {
@@ -600,6 +664,7 @@ export class DataManager {
 
   constructor() {
     ensureInitialCatalog();
+    void this.initProductImages();
 
     if (typeof window !== 'undefined') {
       window.addEventListener('online', () => {
@@ -852,7 +917,16 @@ export class DataManager {
             }
 
             case 'PRODUCT_SAVED': {
-              await setDoc(doc(db, 'products', event.entityId), cleanFirestoreData(event.payload));
+              const original = event.payload as Product;
+              const payload = restoreProductImages(original);
+              if (hasPlaceholder(original) && !productImageCache.has(original.id)) {
+                // Photos not available on this device: update everything except the photos so
+                // the cloud copy keeps them.
+                const { imageUrl: _i, images: _imgs, ...rest } = payload;
+                await setDoc(doc(db, 'products', event.entityId), cleanFirestoreData(rest), { merge: true });
+              } else {
+                await setDoc(doc(db, 'products', event.entityId), cleanFirestoreData(payload));
+              }
               break;
             }
 
@@ -978,7 +1052,8 @@ export class DataManager {
 
     const local = getLocalData<Product[]>(LOCAL_PRODUCTS_KEY, []);
     if (local.length > 0) {
-      onUpdate(local);
+      if (!this.lastNotifiedProducts) this.lastNotifiedProducts = local;
+      onUpdate(local.map(restoreProductImages));
     } else {
       onUpdate(SAMPLE_PRODUCTS);
     }
@@ -1384,9 +1459,30 @@ export class DataManager {
     }
   }
 
+  private lastNotifiedProducts: Product[] | null = null;
+
   private notifyProducts(products: Product[]) {
+    this.lastNotifiedProducts = products;
+    const withImages = products.map(restoreProductImages);
     for (const listener of this.productListeners) {
-      listener(products);
+      listener(withImages);
+    }
+  }
+
+  /** Loads the photo cache from IndexedDB and migrates photos still kept in localStorage. */
+  private async initProductImages(): Promise<void> {
+    const stored = await loadAllProductImages();
+    for (const [id, imgs] of stored) {
+      if (!productImageCache.has(id)) productImageCache.set(id, imgs);
+    }
+    // One-time migration: products saved before this change still carry their photos in
+    // localStorage. Re-saving them moves the photos to IndexedDB and frees the space.
+    const local = getLocalData<Product[]>(LOCAL_PRODUCTS_KEY, []);
+    if (local.some(hasRealImages)) {
+      setLocalData(LOCAL_PRODUCTS_KEY, local);
+    }
+    if (this.lastNotifiedProducts) {
+      this.notifyProducts(this.lastNotifiedProducts);
     }
   }
 
